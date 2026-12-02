@@ -153,9 +153,11 @@ Each feature's `properties`:
 | `note` | optional text for the card [`enableInteraction`](#tap-and-pins) opens, shown as a paragraph |
 | `icon` | optional Blip icon name for the card's badge, e.g. `'stupa'` on a temple (lowercase letters, digits and `-` only) |
 
-`highlightLayers(sourceId, { idPrefix, style })` returns seven layers with ids `<idPrefix>-area-fill`, `-area-glow`, `-area-edge`, `-street-glow`, `-street-core`, `-label` and `-area-label` (`idPrefix` defaults to the source id). `style` is `'clean'` (the default: a dashed area edge) or `'sketch'` (see [Hand-drawn outlines](#hand-drawn-outlines), two more layers). Add them on `style.load` so they come back after `setStyle`. [`demo/sample-highlights.geojson`](demo/sample-highlights.geojson) is a small example (`demo/?highlights=1`).
+`highlightLayers(sourceId, { idPrefix, style, traceSource })` returns seven layers with ids `<idPrefix>-area-fill`, `-area-glow`, `-area-edge`, `-street-glow`, `-street-core`, `-label` and `-area-label` (`idPrefix` defaults to the source id). `style` is `'clean'` (the default: a dashed area edge) or `'sketch'` (see [Hand-drawn outlines](#hand-drawn-outlines), two more layers). Area titles are drawn in the feature's colour on a dark ink halo, so they read on their own tint, day and night; street titles stay white on a colour halo. Add them on `style.load` so they come back after `setStyle`. [`demo/sample-highlights.geojson`](demo/sample-highlights.geojson) is a small example (`demo/?highlights=1`).
 
-**Hover and selected glow.** A highlight lights up while its feature-state has `hover` or `selected` set: the area tint goes from 0.22 to 0.42, its edge from 3 to 5 px, and a soft glow in the feature's colour appears around it (the `-area-glow` layer, under the edge, invisible otherwise); a street's glow doubles in strength and its core widens a little. [`enableInteraction`](#tap-and-pins) sets both states for you when the highlight layers are in its `layers` (hover under the mouse, selected while the feature's card is open), or set them yourself with `map.setFeatureState`. feature-state needs feature ids: add the source with `promoteId: 'id'` (features carry `properties.id`, any string or number) or `generateId: true`. Without ids nothing breaks; there is just no glow. MapLibre does not animate feature-state changes, so the glow switches on at once.
+**Hover and selected glow.** A highlight lights up while its feature-state has `hover` or `selected` set: the area tint goes from 0.22 to 0.42, its edge from 3 to 5 px, and a soft glow in the feature's colour appears around it (the `-area-glow` layer, under the edge, invisible otherwise); a street's glow doubles in strength and its core widens a little. [`enableInteraction`](#tap-and-pins) sets both states for you when the highlight layers are in its `layers` (hover under the mouse, selected while the feature's card is open), or set them yourself with `map.setFeatureState`. feature-state needs feature ids: add the source with `promoteId: 'id'` (features carry `properties.id`, any string or number) or `generateId: true`. Any highlight with an id glows under the mouse, even one without a `title` (it just gets no tag or card). Without ids nothing breaks; there is just no glow. The state keys `hover` and `selected` on those sources belong to Blip: `enableInteraction` sets and clears them, so do not use them for anything else there. MapLibre does not animate feature-state changes, so the glow switches on at once.
+
+**Upgrading from 0.4.** `-area-glow` is a new layer at index 1 of the list (between `-area-fill` and `-area-edge`): code that picks highlight layers by position needs updating. Area titles changed from white on a colour halo to colour on a dark halo. Buddhist places of worship (`pois: 'all'`) now draw the new `stupa` badge instead of `temple`.
 
 ### Hand-drawn outlines
 
@@ -165,25 +167,28 @@ For a sketched, hand-inked look, run the GeoJSON through `sketch()` and use the 
 import { sketch } from 'blip-map-style/sketch'
 import { highlightLayers, firstLabelLayerId } from 'blip-map-style/overlays'
 
-const data = sketch(await (await fetch('my-highlights.geojson')).json())
+const raw = await (await fetch('my-highlights.geojson')).json()
+const data = sketch(raw), retraced = sketch(raw, { pass: 2 }) // optional: a second hand for the trace
 map.on('style.load', () => {
   map.addSource('hl', { type: 'geojson', data, promoteId: 'id' })
-  for (const layer of highlightLayers('hl', { style: 'sketch' })) map.addLayer(layer, firstLabelLayerId(map.getStyle()))
+  map.addSource('hl-pass2', { type: 'geojson', data: retraced })
+  for (const layer of highlightLayers('hl', { style: 'sketch', traceSource: 'hl-pass2' })) map.addLayer(layer, firstLabelLayerId(map.getStyle()))
 })
 ```
 
-`sketch(geojson, options)` takes a Feature, a FeatureCollection or a bare Geometry and returns the same shape. Each polygon ring and line is densified, pushed sideways by a smooth, slow wobble (a few overlapping waves a few hundred metres long, not noise) and rounded with two rounds of Chaikin smoothing, so outlines look drawn with a confident pen. Rings stay closed, line ends stay put (the wobble fades out towards them), ids and properties are kept, other geometry (points) passes through, and coordinates are rounded to 6 decimals. It never changes its input.
+`sketch(geojson, options)` takes a Feature, a FeatureCollection or a bare Geometry and returns the same shape. Each line and outer polygon ring is densified, pushed sideways by a smooth, slow wobble (a few overlapping waves a few hundred metres long, not noise) and rounded with two rounds of Chaikin smoothing, so outlines look drawn with a confident pen. Rings stay closed, line ends stay put (the wobble fades out towards them), ids and properties are kept, polygon holes and other geometry (points) pass through unchanged, `bbox` members are dropped (they would be stale), and coordinates are rounded to 6 decimals. Longitudes are unwrapped first, so a shape across the antimeridian stays a small shape, and a path gets at most 5000 points before smoothing (the spacing grows to fit). It never changes its input.
 
 | Option | Default | What it does |
 |--------|---------|--------------|
-| `amplitude` | `10` | Largest sideways wobble, in metres. On a ring it is capped at 15 % of the ring's shortest bounding-box side, so a small shrine stays a tidy shape. |
+| `amplitude` | `16` | Largest sideways wobble, in metres. On a ring it is capped at 15 % of the ring's shortest bounding-box side and at a quarter of its mean width (2 × area / perimeter, which does not change with rotation), so a small shrine or a thin diagonal strip stays a tidy, unbroken shape. |
 | `spacing` | `25` | Metres between points before the wobble. |
 | `smoothing` | `2` | Rounds of Chaikin corner cutting (0 to 6); each roughly doubles the points. |
 | `seed` | the feature's `id`, else `properties.id`, else `properties.title` | Seeds the wobble. |
+| `pass` | `1` | `2` (or more) retraces the same line a few metres off, as a second hand would: feed it to the trace layers with `traceSource`. |
 
 **Deterministic.** The same data and seed always draw the same line, so nothing flickers between renders and screenshots stay stable; give two features the same seed and they wobble alike. Run it once, when the data loads, not on every style change. Distances use a local flat-earth approximation, which is fine at city scale.
 
-`style: 'sketch'` draws the area edge as a solid inked line with a second, thinner, translucent stroke 3 px beside it, as if traced twice, and gives the street core a pale second pass 1.5 px off centre. It adds two layers, `<idPrefix>-area-trace` (after `-area-edge`) and `-street-trace` (after `-street-core`): nine in all. The style changes only strokes; the wobble comes from `sketch()`, and either works without the other.
+`style: 'sketch'` draws the area edge as a solid inked line with a second, thinner, translucent stroke 3 px beside it, as if traced twice, and gives the street core a pale second pass 1.5 px off centre. It adds two layers, `<idPrefix>-area-trace` (after `-area-edge`) and `-street-trace` (after `-street-core`): nine in all. They read from `traceSource` (default: the main source); point it at a `sketch(data, { pass: 2 })` source, as above and in the demo, and the second stroke wanders a little on its own, like real ink. The style changes only strokes; the wobble comes from `sketch()`, and either works without the other.
 
 ## Player marker
 
@@ -256,7 +261,7 @@ ui.clearPins(); ui.close(); ui.destroy()
   | `google` | Google Maps | with a name `https://www.google.com/maps/search/<name>/@<lat>,<lng>,17z`, without `https://www.google.com/maps/search/?api=1&query=<lat>,<lng>` |
   | `osm` | OpenStreetMap | `https://www.openstreetmap.org/?mlat=<lat>&mlon=<lng>#map=18/<lat>/<lng>` |
   | `{ label, href }` | your label | whatever `href(info)` returns |
-- **Hover and selected state.** For a feature of a GeoJSON source that has an id (`promoteId` or `generateId`), the module sets feature-state `hover: true` while the mouse is over it and `selected: true` while its card is open, and clears them on mouse leave, on close, when another card opens and on `destroy()`. `highlightLayers` draws both as a glow. Features without an id and vector-tile POIs are left alone, and a source removed by `setStyle` is skipped quietly.
+- **Hover and selected state.** For a feature of a GeoJSON source that has an id (`promoteId` or `generateId`), the module sets feature-state `hover: true` while the mouse is over it (named or not) and `selected: true` while its card is open, and clears them on mouse leave, on close, when another card opens and on `destroy()`. `highlightLayers` draws both as a glow. Features without an id and vector-tile POIs are left alone, and a source removed by `setStyle` or `removeSource` is skipped without an error event; when the source comes back, the feature lights up again. It uses the state keys `hover` and `selected` only.
 - **Names** come from `name:en`, then `name:latin`, then `title`; a feature with none of them opens no card. The category is the POI subclass or class (`subway` → "Subway", `place_of_worship` → "Place of worship").
 - **Security.** Names come from OpenStreetMap, so they are untrusted. Every card is built with DOM calls and `textContent`, never HTML strings (MapLibre's `Popup.setHTML` does not sanitize).
 - **Long-press needs maplibre-gl 6.11 or newer**, which fires `contextmenu` for a touch long-press; on older versions only right-click drops pins.

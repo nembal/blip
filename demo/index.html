@@ -192,12 +192,15 @@
   // id, so they look the same on every load. promoteId lets hover and selected
   // feature-state find the features by properties.id.
   if (q.get('highlights') === '1') {
-    const data = fetch(new URL('./sample-highlights.geojson', location.href)).then((r) => r.json()).then((d) => sketch(d))
+    // A second, reseeded pass feeds the trace layers, so the edge looks inked twice by hand.
+    const data = fetch(new URL('./sample-highlights.geojson', location.href)).then((r) => r.json())
+      .then((d) => ({ one: sketch(d), two: sketch(d, { pass: 2 }) }))
     map.on('style.load', async () => {
-      const sketched = await data
+      const { one, two } = await data
       if (map.getSource('hl')) return
-      map.addSource('hl', { type: 'geojson', data: sketched, promoteId: 'id' })
-      for (const layer of highlightLayers('hl', { style: 'sketch' })) map.addLayer(layer, firstLabelLayerId(map.getStyle()))
+      map.addSource('hl', { type: 'geojson', data: one, promoteId: 'id' })
+      map.addSource('hl-pass2', { type: 'geojson', data: two })
+      for (const layer of highlightLayers('hl', { style: 'sketch', traceSource: 'hl-pass2' })) map.addLayer(layer, firstLabelLayerId(map.getStyle()))
     })
   }
 

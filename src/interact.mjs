@@ -175,26 +175,39 @@ export function enableInteraction(maplibregl, map, options = {}) {
     } catch { return null }
   }
   const sameTarget = (a, b) => a === b || Boolean(a && b && a.source === b.source && a.id === b.id)
+  // MapLibre does not throw for a missing source: it fires an error event. So
+  // every read and write checks the source first.
+  const hasSource = (t) => { try { return Boolean(map.getSource?.(t.source)) } catch { return false } }
+  const write = (t, key, on) => {
+    if (!hasSource(t)) return
+    try { map.setFeatureState?.({ source: t.source, id: t.id }, { [key]: on }) } catch { /* nothing to do */ }
+  }
+  // Is the state still set? It is gone after removeSource/addSource or a diffed setStyle.
+  const stillLit = (t, key) => {
+    if (typeof map.getFeatureState !== 'function') return true
+    if (!hasSource(t)) return false
+    try { return map.getFeatureState({ source: t.source, id: t.id })?.[key] === true } catch { return false }
+  }
   function setLit(key, target) {
     const prev = lit[key]
-    if (sameTarget(prev, target)) return
+    if (sameTarget(prev, target) && (!target || stillLit(target, key))) return
     lit[key] = target
-    for (const [t, on] of [[prev, false], [target, true]]) {
-      if (!t) continue
-      try { map.setFeatureState?.({ source: t.source, id: t.id }, { [key]: on }) } catch { /* source gone: nothing to clear */ }
-    }
+    if (prev && !sameTarget(prev, target)) write(prev, key, false)
+    if (target) write(target, key, true)
   }
 
   // setStyle drops the sources and their states: forget ours, so the same
   // feature lights up again once the host re-adds its source.
-  on('style.load', undefined, () => { lit.hover = null; lit.selected = null })
+  on('style.load', undefined, () => { lit.hover = null; lit.selected = null; hovered.clear(); updateHover() })
 
   // --- hover: pointer cursor and name tag, only over features with a name ---
   const hideTag = () => { if (tag) tag.remove() }
   function updateHover() {
-    // The first layer in `layers` wins, as for clicks.
-    const top = layers.map((l) => hovered.get(l)).find(Boolean)
-    setLit('hover', top?.target ?? null)
+    // The first layer in `layers` wins, as for clicks. Any highlight with an id
+    // glows; only a named one gets the pointer and the tag.
+    const under = layers.map((l) => hovered.get(l)).filter(Boolean)
+    setLit('hover', under[0]?.target ?? null)
+    const top = under.find((h) => h.name)
     map.getCanvas().style.cursor = top ? 'pointer' : ''
     if (!tagsOn) return
     if (!top || (top.key !== null && top.key === cardAt)) { hideTag(); return }
@@ -471,11 +484,12 @@ export function enableInteraction(maplibregl, map, options = {}) {
   for (const layer of layers) {
     on('mousemove', layer, (e) => {
       const feature = e.features?.[0]
-      const name = feature && featureName(feature.properties ?? {})
-      if (!name) hovered.delete(layer)
+      const name = (feature && featureName(feature.properties ?? {})) || null
+      const target = feature ? stateTarget(feature, layer) : null
+      if (!name && !target) hovered.delete(layer)
       else {
         const { lng, lat, point, key } = featureAt(feature, e)
-        hovered.set(layer, { name, lngLat: [lng, lat], point, key, target: stateTarget(feature, layer) })
+        hovered.set(layer, { name, lngLat: [lng, lat], point, key, target })
       }
       updateHover()
     })
