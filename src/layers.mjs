@@ -1,0 +1,275 @@
+// Blip's layers, written against the OpenMapTiles schema.
+// The look: flat fills, pale roads with no casing, blocky buildings, and large
+// white outlined place names. No shoreline/depth band (the data has no depth).
+
+const SRC = 'openmaptiles'
+
+// English first, then romanised. Places with only a non-Latin name get no
+// label: the label font is Latin-only and the renderer shapes Thai poorly.
+const NAME = ['coalesce', ['get', 'name_en'], ['get', 'name:en'], ['get', 'name:latin']]
+
+const BOLD = ['Noto Sans Bold']
+const REGULAR = ['Noto Sans Regular']
+const ITALIC = ['Noto Sans Italic']
+
+const isClass = (...classes) => ['match', ['get', 'class'], classes, true, false]
+const notTunnel = ['!=', ['get', 'brunnel'], 'tunnel']
+const isTunnel = ['==', ['get', 'brunnel'], 'tunnel']
+const isLine = ['match', ['geometry-type'], ['LineString', 'MultiLineString'], true, false]
+
+// Road width in pixels by zoom: [zoom, width] stops on an exponential curve so
+// roads thicken the way they do on a game map as you close in.
+const width = (...stops) => ['interpolate', ['exponential', 1.6], ['zoom'], ...stops.flat()]
+
+const ROADS = [
+  // id, classes, minzoom, colour key, width stops
+  { id: 'path', classes: ['path', 'track'], minzoom: 15, color: 'path', w: [[15, 0.8], [18, 4]], dash: [1, 1.5] },
+  { id: 'service', classes: ['service'], minzoom: 15, color: 'roadMinor', w: [[15, 0.8], [18, 8], [20, 22]] },
+  { id: 'minor', classes: ['minor'], minzoom: 13, color: 'roadMinor', w: [[13, 0.6], [15, 3], [18, 16], [20, 44]] },
+  { id: 'tertiary', classes: ['secondary', 'tertiary'], minzoom: 10, color: 'roadMajor', w: [[10, 0.6], [13, 2.4], [15, 6], [18, 24], [20, 60]] },
+  { id: 'primary', classes: ['primary', 'trunk'], minzoom: 7, color: 'roadMajor', w: [[7, 0.6], [11, 1.8], [13, 3.6], [15, 9], [18, 30], [20, 72]] },
+  { id: 'motorway', classes: ['motorway'], minzoom: 5, color: 'roadMotorway', w: [[5, 0.6], [10, 2], [13, 4.5], [15, 11], [18, 34], [20, 80]] },
+]
+
+function roadLayers(p, group) {
+  const brunnel = group === 'tunnel' ? isTunnel : notTunnel
+  return ROADS.map((r) => ({
+    id: `${group}-${r.id}`,
+    type: 'line',
+    source: SRC,
+    'source-layer': 'transportation',
+    minzoom: r.minzoom,
+    filter: ['all', isLine, brunnel, isClass(...r.classes)],
+    layout: { 'line-cap': r.dash ? 'butt' : 'round', 'line-join': 'round' },
+    paint: {
+      'line-color': p[r.color],
+      'line-width': width(...r.w),
+      ...(r.dash ? { 'line-dasharray': r.dash } : {}),
+      ...(group === 'tunnel' ? { 'line-opacity': 0.45 } : {}),
+    },
+  }))
+}
+
+const placeLabel = (p, { id, classes, minzoom, maxzoom, size, spacing = 0, upper = false }) => ({
+  id,
+  type: 'symbol',
+  source: SRC,
+  'source-layer': 'place',
+  minzoom,
+  ...(maxzoom ? { maxzoom } : {}),
+  filter: isClass(...classes),
+  layout: {
+    'text-field': NAME,
+    'text-font': BOLD,
+    'text-size': ['interpolate', ['linear'], ['zoom'], ...size.flat()],
+    'text-max-width': 7,
+    'text-letter-spacing': spacing,
+    'text-padding': 6,
+    ...(upper ? { 'text-transform': 'uppercase' } : {}),
+    'symbol-sort-key': ['coalesce', ['get', 'rank'], 99],
+  },
+  paint: {
+    'text-color': p.label,
+    'text-halo-color': p.labelHalo,
+    'text-halo-width': ['interpolate', ['linear'], ['zoom'], 4, 1.4, 12, 2.2, 16, 3],
+  },
+})
+
+export function layers(p) {
+  return [
+    { id: 'background', type: 'background', paint: { 'background-color': p.land } },
+
+    // ── Ground ────────────────────────────────────────────────────────────
+    {
+      id: 'landuse-built',
+      type: 'fill',
+      source: SRC,
+      'source-layer': 'landuse',
+      filter: isClass('industrial', 'commercial', 'retail', 'railway', 'military'),
+      paint: { 'fill-color': p.landAlt },
+    },
+    {
+      id: 'landcover-green',
+      type: 'fill',
+      source: SRC,
+      'source-layer': 'landcover',
+      filter: isClass('wood', 'grass', 'farmland', 'wetland'),
+      paint: { 'fill-color': p.green, 'fill-opacity': ['interpolate', ['linear'], ['zoom'], 6, 0.5, 11, 1] },
+    },
+    { id: 'park', type: 'fill', source: SRC, 'source-layer': 'park', paint: { 'fill-color': p.green } },
+    {
+      id: 'landuse-green',
+      type: 'fill',
+      source: SRC,
+      'source-layer': 'landuse',
+      filter: isClass('cemetery', 'pitch', 'stadium', 'playground', 'garden'),
+      paint: { 'fill-color': p.green },
+    },
+    {
+      id: 'sand',
+      type: 'fill',
+      source: SRC,
+      'source-layer': 'landcover',
+      filter: isClass('sand'),
+      paint: { 'fill-color': p.sand },
+    },
+
+    // ── Water ─────────────────────────────────────────────────────────────
+    {
+      id: 'waterway',
+      type: 'line',
+      source: SRC,
+      'source-layer': 'waterway',
+      filter: notTunnel,
+      layout: { 'line-cap': 'round', 'line-join': 'round' },
+      paint: {
+        'line-color': p.waterLine,
+        'line-width': [
+          'interpolate', ['exponential', 1.5], ['zoom'],
+          9, ['match', ['get', 'class'], 'river', 1.2, 0.4],
+          14, ['match', ['get', 'class'], 'river', 4, ['canal'], 2.5, 1.2],
+          18, ['match', ['get', 'class'], 'river', 14, ['canal'], 10, 5],
+        ],
+      },
+    },
+    { id: 'water', type: 'fill', source: SRC, 'source-layer': 'water', filter: notTunnel, paint: { 'fill-color': p.water } },
+
+    // ── Airports ──────────────────────────────────────────────────────────
+    {
+      id: 'aeroway-area',
+      type: 'fill',
+      source: SRC,
+      'source-layer': 'aeroway',
+      minzoom: 11,
+      filter: ['match', ['geometry-type'], ['Polygon', 'MultiPolygon'], true, false],
+      paint: { 'fill-color': p.runway },
+    },
+    {
+      id: 'aeroway-runway',
+      type: 'line',
+      source: SRC,
+      'source-layer': 'aeroway',
+      minzoom: 10,
+      filter: ['all', isLine, isClass('runway', 'taxiway')],
+      paint: {
+        'line-color': p.runway,
+        'line-width': ['interpolate', ['exponential', 1.6], ['zoom'], 10, ['match', ['get', 'class'], 'runway', 1.5, 0.5], 16, ['match', ['get', 'class'], 'runway', 40, 10]],
+      },
+    },
+
+    // ── Roads and rail ────────────────────────────────────────────────────
+    ...roadLayers(p, 'tunnel'),
+    {
+      id: 'road-area',
+      type: 'fill',
+      source: SRC,
+      'source-layer': 'transportation',
+      filter: ['all', ['match', ['geometry-type'], ['Polygon', 'MultiPolygon'], true, false], notTunnel],
+      paint: { 'fill-color': p.roadMinor },
+    },
+    {
+      id: 'rail',
+      type: 'line',
+      source: SRC,
+      'source-layer': 'transportation',
+      minzoom: 11,
+      filter: ['all', notTunnel, isClass('rail')],
+      paint: {
+        'line-color': p.rail,
+        'line-width': width([11, 0.6], [15, 1.6], [18, 4]),
+        'line-dasharray': [3, 2],
+      },
+    },
+    ...roadLayers(p, 'road'),
+    // Metro / skytrain lines sit above the streets, in the one loud colour.
+    {
+      id: 'transit',
+      type: 'line',
+      source: SRC,
+      'source-layer': 'transportation',
+      minzoom: 11,
+      filter: ['all', notTunnel, isClass('transit')],
+      layout: { 'line-cap': 'round', 'line-join': 'round' },
+      paint: { 'line-color': p.transit, 'line-width': width([11, 1], [15, 2.6], [18, 6]) },
+    },
+
+    // ── Buildings ─────────────────────────────────────────────────────────
+    {
+      id: 'building',
+      type: 'fill',
+      source: SRC,
+      'source-layer': 'building',
+      minzoom: 13.5,
+      paint: {
+        'fill-color': p.building,
+        'fill-outline-color': p.buildingEdge,
+        'fill-opacity': ['interpolate', ['linear'], ['zoom'], 13.5, 0, 14.5, 1],
+      },
+    },
+
+    // ── Boundaries ────────────────────────────────────────────────────────
+    {
+      id: 'boundary-country',
+      type: 'line',
+      source: SRC,
+      'source-layer': 'boundary',
+      filter: ['all', ['==', ['get', 'admin_level'], 2], ['!=', ['get', 'maritime'], 1]],
+      paint: { 'line-color': p.boundary, 'line-width': width([3, 0.8], [10, 2.5]), 'line-dasharray': [4, 2] },
+    },
+
+    // ── Labels ────────────────────────────────────────────────────────────
+    {
+      id: 'water-name',
+      type: 'symbol',
+      source: SRC,
+      'source-layer': 'water_name',
+      layout: {
+        'text-field': NAME,
+        'text-font': ITALIC,
+        'text-size': ['interpolate', ['linear'], ['zoom'], 3, 11, 14, 15],
+        'text-letter-spacing': 0.12,
+        'text-max-width': 6,
+      },
+      paint: { 'text-color': p.waterLabel, 'text-halo-color': p.waterLabelHalo, 'text-halo-width': 1 },
+    },
+    {
+      id: 'waterway-name',
+      type: 'symbol',
+      source: SRC,
+      'source-layer': 'waterway',
+      minzoom: 13,
+      filter: isLine,
+      layout: {
+        'symbol-placement': 'line',
+        'text-field': NAME,
+        'text-font': ITALIC,
+        'text-size': 12,
+        'text-letter-spacing': 0.1,
+      },
+      paint: { 'text-color': p.waterLabel, 'text-halo-color': p.waterLabelHalo, 'text-halo-width': 1 },
+    },
+    {
+      id: 'road-name',
+      type: 'symbol',
+      source: SRC,
+      'source-layer': 'transportation_name',
+      minzoom: 14,
+      filter: ['step', ['zoom'], isClass('motorway', 'trunk', 'primary', 'secondary', 'tertiary'), 15.5, true],
+      layout: {
+        'symbol-placement': 'line',
+        'text-field': NAME,
+        'text-font': REGULAR,
+        'text-size': ['interpolate', ['linear'], ['zoom'], 14, 10.5, 18, 14],
+        'text-letter-spacing': 0.04,
+        'symbol-spacing': 320,
+      },
+      paint: { 'text-color': p.label, 'text-halo-color': p.labelHalo, 'text-halo-width': 1.4 },
+    },
+    placeLabel(p, { id: 'place-neighbourhood', classes: ['neighbourhood', 'quarter'], minzoom: 13, size: [[13, 12], [16, 20]] }),
+    placeLabel(p, { id: 'place-suburb', classes: ['suburb', 'village', 'hamlet', 'island'], minzoom: 10.5, size: [[10.5, 13], [14, 24], [16, 30]] }),
+    placeLabel(p, { id: 'place-town', classes: ['town'], minzoom: 7, size: [[7, 12], [12, 24], [15, 34]] }),
+    placeLabel(p, { id: 'place-city', classes: ['city'], minzoom: 3, maxzoom: 13, size: [[3, 12], [8, 22], [12, 44]] }),
+    placeLabel(p, { id: 'place-state', classes: ['state'], minzoom: 4, maxzoom: 8, size: [[4, 11], [8, 16]], spacing: 0.15, upper: true }),
+    placeLabel(p, { id: 'place-country', classes: ['country'], minzoom: 1, maxzoom: 7, size: [[1, 12], [6, 26]], spacing: 0.1, upper: true }),
+  ]
+}

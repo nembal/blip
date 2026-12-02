@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Blip</title>
+<link rel="stylesheet" href="../node_modules/maplibre-gl/dist/maplibre-gl.css">
+<style>
+  html, body, #map { height: 100%; margin: 0; }
+  body { font: 14px/1.3 system-ui, sans-serif; background: #aab4bb; }
+  .bar { position: absolute; right: 16px; bottom: 28px; display: flex; gap: 4px; padding: 4px;
+         border-radius: 999px; background: #6d3f73; }
+  .bar button { border: 0; border-radius: 999px; padding: 8px 16px; font: inherit; font-weight: 600;
+                color: #fff; background: transparent; cursor: pointer; }
+  .bar button[aria-pressed="true"] { background: #fff; color: #2a1830; }
+</style>
+</head>
+<body>
+<div id="map"></div>
+<div class="bar">
+  <button data-style="day" aria-pressed="true">Day</button>
+  <button data-style="night" aria-pressed="false">Night</button>
+</div>
+<script type="module">
+  import * as maplibregl from '../node_modules/maplibre-gl/dist/maplibre-gl.mjs'
+  // ?style=night&c=lng,lat&z=13 lets a link (or a screenshot script) open any view.
+  const q = new URLSearchParams(location.search)
+  let current = q.get('style') === 'night' ? 'night' : 'day'
+  const center = (q.get('c') || '100.5018,13.7563').split(',').map(Number)
+  const map = new maplibregl.Map({
+    container: 'map',
+    style: `../dist/blip-${current}.json`,
+    center,
+    zoom: Number(q.get('z') || 12.5),
+    hash: !q.has('c'),
+  })
+  map.addControl(new maplibregl.NavigationControl(), 'top-right')
+  const buttons = document.querySelectorAll('.bar button')
+  const sync = () => buttons.forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.style === current)))
+  buttons.forEach((b) => b.addEventListener('click', () => {
+    current = b.dataset.style
+    map.setStyle(`../dist/blip-${current}.json`)
+    sync()
+  }))
+  sync()
+  window.map = map
+</script>
+</body>
+</html>

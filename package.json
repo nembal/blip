@@ -1,0 +1,16 @@
+{
+  "name": "blip-map-style",
+  "version": "0.1.0",
+  "description": "A game-map skin for MapLibre: flat teal water, pale roads, blocky buildings, big outlined labels. Day and night.",
+  "type": "module",
+  "license": "MIT",
+  "scripts": {
+    "build": "node build.mjs",
+    "validate": "gl-style-validate dist/blip-day.json && gl-style-validate dist/blip-night.json",
+    "demo": "npx serve -l tcp://0.0.0.0:4173 ."
+  },
+  "devDependencies": {
+    "@maplibre/maplibre-gl-style-spec": "^27.0.0",
+    "maplibre-gl": "^6.20.0"
+  }
+}
