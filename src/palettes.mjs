@@ -46,3 +46,6 @@ export const night = {
   waterLabel: '#8f98d8',
   waterLabelHalo: '#1a1f4a',
 }
+
+export const palettes = { day, night }
+export const PALETTE_KEYS = Object.keys(day)

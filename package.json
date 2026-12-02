@@ -5,6 +5,7 @@
   "type": "module",
   "license": "MIT",
   "scripts": {
+    "test": "node --test test/",
     "build": "node build.mjs",
     "validate": "gl-style-validate dist/blip-day.json && gl-style-validate dist/blip-night.json",
     "demo": "npx serve -l tcp://0.0.0.0:4173 ."
@@ -12,5 +13,12 @@
   "devDependencies": {
     "@maplibre/maplibre-gl-style-spec": "^27.0.0",
     "maplibre-gl": "^6.20.0"
+  },
+  "exports": {
+    ".": "./src/index.mjs",
+    "./overlays": "./src/overlays.mjs",
+    "./player-marker": "./src/player-marker.mjs",
+    "./player-marker.css": "./src/player-marker.css",
+    "./dist/*": "./dist/*"
   }
 }

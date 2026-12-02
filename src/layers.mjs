@@ -75,7 +75,7 @@ const placeLabel = (p, { id, classes, minzoom, maxzoom, size, spacing = 0, upper
   },
 })
 
-export function layers(p) {
+export function layers(p, { pois = 'transit', buildings3d = false } = {}) {
   return [
     { id: 'background', type: 'background', paint: { 'background-color': p.land } },
 
