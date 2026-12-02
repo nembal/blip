@@ -1,5 +1,6 @@
 // Highlight layers for user GeoJSON: glowing streets and tinted areas that sit
-// under the map labels.
+// under every symbol layer (labels and badges) when inserted before
+// firstLabelLayerId.
 //
 // Input features carry properties.kind ('area' | 'street'), properties.color
 // (a key of HIGHLIGHT_COLORS, default 'pink') and an optional properties.title.
@@ -21,8 +22,11 @@ const isStreet = ['==', ['get', 'kind'], 'street']
 const coreWidth = ['interpolate', ['linear'], ['zoom'], 12, 4, 18, 12]
 const glowWidth = ['interpolate', ['linear'], ['zoom'], 12, 12, 18, 36]
 
+// A title must be a non-empty string: an empty one would place an invisible label.
+const hasTitle = ['!=', ['coalesce', ['get', 'title'], ''], '']
+
 const label = (sourceId, layerId, kind, placement) => ({
-  id: layerId, type: 'symbol', source: sourceId, filter: ['all', kind, ['has', 'title']],
+  id: layerId, type: 'symbol', source: sourceId, filter: ['all', kind, hasTitle],
   layout: {
     'text-field': ['get', 'title'],
     'text-font': ['Nunito Black'],

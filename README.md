@@ -123,7 +123,7 @@ A new family needs one more line in [`icons/families.mjs`](icons/families.mjs) w
 
 ## Highlights
 
-Glowing streets and tinted areas from your own GeoJSON, drawn under the map labels:
+Glowing streets and tinted areas from your own GeoJSON. Inserted before `firstLabelLayerId`, as below, they are drawn under every symbol layer: the map labels and the POI badges.
 
 ```js
 import { highlightLayers, firstLabelLayerId, HIGHLIGHT_COLORS } from 'blip-map-style/overlays'
@@ -140,7 +140,7 @@ Each feature's `properties`:
 |----------|--------|
 | `kind` | `'street'` (a line: glow plus a bright core) or `'area'` (a polygon: tint plus a dashed edge) |
 | `color` | `'pink'` (default), `'gold'`, `'mint'`, `'sky'` or `'violet'` (`HIGHLIGHT_COLORS`) |
-| `title` | optional label, along the street or at the centre of the area |
+| `title` | optional label, along the street or at the centre of the area (an empty string draws none) |
 
 `highlightLayers(sourceId, { idPrefix })` returns six layers with ids `<idPrefix>-area-fill`, `-area-edge`, `-street-glow`, `-street-core`, `-label` and `-area-label` (`idPrefix` defaults to the source id). Add them on `style.load` so they come back after `setStyle`. [`demo/sample-highlights.geojson`](demo/sample-highlights.geojson) is a small example.
 

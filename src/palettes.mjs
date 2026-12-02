@@ -44,11 +44,11 @@ export const night = {
   sand: '#544a2e',
   water: '#2f3f9c',
   waterLine: '#2f3f9c',
-  building: '#5d6c9c',
+  building: '#505d90', // darker than roadMajor so streets read at z17
   buildingTop: '#7988bb',
-  buildingEdge: '#4b5986',
+  buildingEdge: '#3e4874',
   roadMinor: '#454b78',
-  roadMajor: '#7a80aa',
+  roadMajor: '#a3a8d0',
   roadMotorway: '#e3a23f', // warm amber
   path: '#3a3f66',
   rail: '#5a6088',
