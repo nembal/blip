@@ -24,8 +24,10 @@
 <script type="module">
   import * as maplibregl from '../node_modules/maplibre-gl/dist/maplibre-gl.mjs'
   import { createStyle } from '../src/index.mjs'
+  import { highlightLayers, firstLabelLayerId } from '../src/overlays.mjs'
   // ?style=night&c=lng,lat&z=13 lets a link (or a screenshot script) open any view.
   // ?pois=none|transit|all picks the POI badges (default transit).
+  // ?highlights=1 adds demo/sample-highlights.geojson (a glowing street and a tinted area).
   // ?3d=1 turns on buildings3d and tilts the camera.
   const q = new URLSearchParams(location.search)
   const threeD = q.get('3d') === '1'
@@ -51,6 +53,14 @@
     sync()
   }))
   sync()
+  // setStyle drops user sources and layers, so add them again on every style.load.
+  if (q.get('highlights') === '1') {
+    const data = new URL('./sample-highlights.geojson', location.href).href
+    map.on('style.load', () => {
+      map.addSource('hl', { type: 'geojson', data })
+      for (const layer of highlightLayers('hl')) map.addLayer(layer, firstLabelLayerId(map.getStyle()))
+    })
+  }
   window.map = map
 </script>
 </body>

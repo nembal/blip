@@ -63,3 +63,15 @@ export const night = {
 
 export const palettes = { day, night }
 export const PALETTE_KEYS = Object.keys(day)
+
+// Highlight colours for user GeoJSON (see overlays.mjs). Saturated enough to
+// read on both the pale day land and the deep navy night land. Not part of the
+// day/night palettes: they are the same in both styles.
+export const highlights = {
+  pink: '#ff2e93',
+  gold: '#ffc400',
+  mint: '#14e0a0',
+  sky: '#2bb6ff',
+  violet: '#a064ff',
+}
+export const highlightText = '#ffffff'
