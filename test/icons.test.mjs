@@ -7,7 +7,7 @@ import { badgeSvg, loadGlyph, glyphExists } from '../icons/badge.mjs'
 const readJson = (p) => JSON.parse(readFileSync(new URL(`../${p}`, import.meta.url), 'utf8'))
 const manifest = readJson('icons/manifest.json')
 
-// The Bangkok guide depends on these names.
+// Names the kit promises: hosts can rely on these.
 const REQUIRED = [
   'restaurant', 'street-food', 'noodles', 'coffee', 'bakery', 'dessert', 'bar', 'cocktail', 'beer',
   'rooftop', 'club', 'live-music', 'temple', 'landmark', 'museum', 'viewpoint', 'park', 'market',
@@ -46,4 +46,11 @@ test('built icon index lists every manifest entry sorted by name', () => {
   const idx = readJson('dist/icons/index.json')
   assert.deepEqual(idx.map((e) => e.name), Object.keys(manifest).sort())
   for (const { name, family } of idx) assert.equal(family, manifest[name].family)
+})
+
+test('dist/icons carries the Phosphor MIT notice and the CC0 frame line', () => {
+  const text = readFileSync(new URL('../dist/icons/LICENSE.txt', import.meta.url), 'utf8')
+  assert.match(text, /Copyright \(c\) 2023 Phosphor Icons/)
+  assert.match(text, /Permission is hereby granted, free of charge/)
+  assert.match(text, /badge frame.*CC0/i)
 })

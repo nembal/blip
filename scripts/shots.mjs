@@ -6,6 +6,7 @@
 // Needs a static server on the repo root (npm run demo) and agent-browser on PATH.
 import { execFileSync } from 'node:child_process'
 import { mkdirSync, writeFileSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
 
 export const CITIES = [
   { name: 'Bangkok', c: [100.523, 13.744] },
@@ -40,7 +41,7 @@ for (const city of CITIES) {
       const url = `${origin}/demo/index.html?style=${palette}&c=${city.c.join(',')}&z=${zoom}&ui=0`
       ab('open', url)
       const settled = ab('eval', WAIT_IDLE) === 'true'
-      ab('screenshot', new URL(file, outDir).pathname)
+      ab('screenshot', fileURLToPath(new URL(file, outDir)))
       const errors = ab('errors')
       frames.push({ city: city.name, zoom, palette, file, url, settled, errors })  // empty when the page threw nothing
       console.log(`${file}${settled ? '' : '  (tiles still loading)'}${frames.at(-1).errors ? `  errors: ${errors}` : ''}`)
@@ -70,4 +71,4 @@ writeFileSync(new URL('index.html', outDir), `<!doctype html>
 ${rows}
 </body></html>
 `)
-console.log(`\n${frames.length} frames -> ${new URL('index.html', outDir).pathname}`)
+console.log(`\n${frames.length} frames -> ${fileURLToPath(new URL('index.html', outDir))}`)
