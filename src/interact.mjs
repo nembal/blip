@@ -6,7 +6,7 @@
 // Card text comes from OpenStreetMap, so it is untrusted: every card is built
 // with DOM calls and textContent, never with HTML strings.
 import { poiIconFor } from './poi-icons.mjs'
-import { lookupPlaceDetails, safeHttpUrl, safePhotoUrl, telHref, DETAILS_DEFAULTS } from './details.mjs'
+import { lookupPlaceDetails, detailsSettings, safeHttpUrl, safePhotoUrl, telHref } from './details.mjs'
 
 export { poiIconFor }
 
@@ -59,9 +59,15 @@ export const linkBuilders = Object.freeze({
 const LINK_LABELS = { apple: 'Apple Maps', google: 'Google Maps', osm: 'OpenStreetMap' }
 export const DEFAULT_LINKS = Object.freeze(['apple', 'google', 'osm'])
 
+let warnedLinkFor = false
+
 // The links option as [{ label, href }]; mistakes throw at enable time.
 function resolveLinks(links, linkFor) {
   if (!Array.isArray(links)) throw new TypeError('blip interact: links must be an array, e.g. [\'apple\', \'google\', \'osm\']')
+  if (linkFor && !links.includes('google') && !warnedLinkFor) {
+    warnedLinkFor = true
+    console.warn("blip interact: linkFor (deprecated) only replaces the 'google' link, and links has none: it is ignored. Use a custom { label, href } in links instead.")
+  }
   return links.map((l) => {
     if (typeof l === 'string') {
       if (!Object.hasOwn(linkBuilders, l)) throw new Error(`blip interact: unknown link "${l}" (use 'apple', 'google', 'osm' or { label, href })`)
@@ -72,26 +78,25 @@ function resolveLinks(links, linkFor) {
   })
 }
 
-// The details option as (info, signal) => Promise<{ details, failed, aborted }>, or null when off.
+// The details option as { builtin, options } or { fn }, or null when off. Bad values throw at enable time.
 function resolveDetails(details) {
   if (details === false || details === undefined || details === null) return null
-  if (details === true) return (info, signal) => lookupPlaceDetails(info, DETAILS_DEFAULTS, signal)
-  if (typeof details === 'function') {
-    return async (info, signal) => {
-      try {
-        const d = await details(info, signal)
-        return { details: d ?? null, failed: false, aborted: Boolean(signal.aborted) }
-      } catch (error) {
-        return { details: null, failed: true, aborted: Boolean(signal.aborted), error }
-      }
-    }
-  }
-  if (typeof details === 'object') {
-    const o = { ...DETAILS_DEFAULTS, ...details }
-    return (info, signal) => lookupPlaceDetails(info, o, signal)
+  if (details === true) return { options: detailsSettings({}) }
+  if (typeof details === 'function') return { fn: details }
+  if (typeof details === 'object' && !Array.isArray(details)) {
+    const { timeoutMs, overpassUrl } = details
+    if (timeoutMs !== undefined && !(typeof timeoutMs === 'number' && Number.isFinite(timeoutMs) && timeoutMs > 0))
+      throw new TypeError(`blip interact: details.timeoutMs must be a positive number of milliseconds, got ${String(timeoutMs)}`)
+    if (overpassUrl !== undefined && !safeHttpUrl(overpassUrl))
+      throw new TypeError(`blip interact: details.overpassUrl must be an http(s) URL, got ${String(overpassUrl)}`)
+    return { options: detailsSettings(details) }
   }
   throw new TypeError('blip interact: details must be true, false, an options object or a function')
 }
+
+// Overpass backoff: after a failure, skip it for 60 s, doubling up to 15 min; a success resets it.
+const BACKOFF_FIRST_MS = 60_000
+const BACKOFF_MAX_MS = 15 * 60_000
 
 const el = (tag, className, text) => {
   const node = document.createElement(tag)
@@ -113,8 +118,9 @@ export function enableInteraction(maplibregl, map, options = {}) {
     cardPadding = { top: 12, right: 12, bottom: 12, left: 12 },
   } = options
   const linkers = resolveLinks(links, linkFor)
-  const lookup = resolveDetails(details)
+  const detailsMode = resolveDetails(details)
   const cache = new Map() // 'name|lat|lng' -> details or null, for the life of the interaction
+  let osmFailures = 0, osmUntil = 0
   let inflight = null // AbortController of the open card's details lookup
   const doc = globalThis.document
   const added = [] // [type, layerId | undefined, fn] for map.off
@@ -211,7 +217,9 @@ export function enableInteraction(maplibregl, map, options = {}) {
   // The anchor flip alone can leave a wide card over a corner control (e.g. a
   // pin near the bottom left opens a card that reaches the bottom right), so
   // pan the map just enough to bring the card inside the padded area.
-  function keepInView(cardEl) {
+  // The popup may flip its anchor while the map moves, so after a pan the card
+  // is checked once more when the move ends (once only: it cannot loop).
+  function keepInView(cardEl, recheck = true) {
     const box = map.getContainer?.()
     if (typeof cardEl?.getBoundingClientRect !== 'function' || typeof box?.getBoundingClientRect !== 'function') return
     const r = cardEl.getBoundingClientRect(), c = box.getBoundingClientRect()
@@ -219,7 +227,12 @@ export function enableInteraction(maplibregl, map, options = {}) {
     const shift = (lo, hi, min, max) => (lo < min ? lo - min : hi > max ? Math.min(hi - max, lo - min) : 0)
     const dx = shift(r.left, r.right, c.left + pad.left, c.right - pad.right)
     const dy = shift(r.top, r.bottom, c.top + pad.top, c.bottom - pad.bottom)
-    if (dx || dy) map.panBy([dx, dy], { duration: 250 })
+    if (!dx && !dy) return
+    map.panBy([dx, dy], { duration: 250 })
+    if (recheck && typeof map.once === 'function') {
+      const shown = card
+      map.once('moveend', () => { if (card && card === shown) keepInView(cardEl, false) })
+    }
   }
 
   const linkRow = (info) => {
@@ -229,13 +242,17 @@ export function enableInteraction(maplibregl, map, options = {}) {
     row.setAttribute('aria-label', 'Open in')
     row.append(el('p', 'blip-card__label', 'Open in'))
     for (const { label, href } of linkers) {
+      // A builder that throws, or returns anything but an http(s) URL, loses its button, not the card.
+      let url = null
+      try { url = safeHttpUrl(href(info)) } catch { url = null }
+      if (!url) continue
       const a = el('a', 'blip-card__action blip-card__link', label)
-      a.href = href(info)
+      a.href = url
       a.target = '_blank'
       a.rel = 'noopener'
       row.append(a)
     }
-    return row
+    return row.children.length > 1 ? row : null
   }
 
   const cardBody = ({ icon, title, kind, info, slot }) => {
@@ -270,26 +287,25 @@ export function enableInteraction(maplibregl, map, options = {}) {
   }
 
   // Every value is untrusted (third-party data or an integrator's fetcher):
-  // text via textContent, links re-checked here.
-  function renderDetails(body, slot, d) {
-    let wiki = null, osm = false
+  // text via textContent, links re-checked here. Called again as more arrives:
+  // the slot is redrawn, the photo and credits elements are reused, and the
+  // head and link row are never touched.
+  function renderDetails(body, slot, view, d, pending) {
     const photoSrc = safePhotoUrl(d?.photo?.src)
     if (photoSrc) {
-      const img = el('img', 'blip-card__photo')
-      img.src = photoSrc
-      img.alt = typeof d.photo.alt === 'string' ? d.photo.alt : ''
-      img.loading = 'lazy'
-      img.decoding = 'async'
-      body.append(img) // CSS order puts it on top
-      wiki = { photo: true, summary: false, href: safeHttpUrl(d.photo.href) }
-    }
-    const summaryText = typeof d?.summary?.text === 'string' ? d.summary.text.trim() : ''
+      if (!view.photo) {
+        view.photo = el('img', 'blip-card__photo')
+        view.photo.loading = 'lazy'
+        view.photo.decoding = 'async'
+        body.prepend(view.photo) // first, as it is drawn: above the head
+      }
+      if (view.photo.src !== photoSrc) view.photo.src = photoSrc
+      view.photo.alt = typeof d.photo.alt === 'string' ? d.photo.alt : ''
+    } else if (view.photo) { view.photo.remove(); view.photo = null }
+
     const items = []
-    if (summaryText) {
-      items.push(el('p', 'blip-card__summary', summaryText))
-      const href = safeHttpUrl(d.summary.href)
-      wiki = { photo: Boolean(wiki?.photo), summary: true, href: href ?? wiki?.href ?? null }
-    }
+    const summaryText = typeof d?.summary?.text === 'string' ? d.summary.text.trim() : ''
+    if (summaryText) items.push(el('p', 'blip-card__summary', summaryText))
     const rows = el('dl', 'blip-card__facts')
     const row = (label, value) => {
       const div = el('div', 'blip-card__fact')
@@ -297,7 +313,6 @@ export function enableInteraction(maplibregl, map, options = {}) {
       dd.append(value)
       div.append(el('dt', '', label), dd)
       rows.append(div)
-      osm = true
     }
     const str = (v) => (typeof v === 'string' && v.trim() !== '' ? v.trim() : '')
     if (str(d?.openingHours)) row('Hours', el('span', '', str(d.openingHours)))
@@ -309,40 +324,63 @@ export function enableInteraction(maplibregl, map, options = {}) {
     }
     const site = safeHttpUrl(d?.website, { addScheme: true })
     if (site) row('Website', externalLink('blip-card__inline-link', new URL(site).hostname, site))
-    if (osm) items.push(rows)
+    if (rows.children.length) items.push(rows)
+    if (pending) items.push(view.loading)
     slot.replaceChildren(...items)
-    if (!wiki && !osm) return
-    const credits = el('p', 'blip-card__credits')
-    if (wiki) {
-      const what = wiki.photo && wiki.summary ? 'Summary & photo' : wiki.summary ? 'Summary' : 'Photo'
-      const text = `${what}: Wikipedia (CC BY-SA)`
-      credits.append(wiki.href ? externalLink('blip-card__credit', text, wiki.href) : el('span', 'blip-card__credit', text))
-    }
-    if (osm) credits.append(externalLink('blip-card__credit', 'Details: © OpenStreetMap contributors', 'https://www.openstreetmap.org/copyright'))
-    body.append(credits)
+
+    // Credits come with the details: the built-in fetcher lists the sources it
+    // shows, a custom function lists its own (none by default).
+    const credits = (Array.isArray(d?.credits) ? d.credits : []).filter((c) => typeof c?.label === 'string' && c.label.trim())
+    if (credits.length) {
+      if (!view.credits) { view.credits = el('p', 'blip-card__credits'); body.append(view.credits) }
+      view.credits.replaceChildren(...credits.map((c) => {
+        const href = safeHttpUrl(c.href)
+        return href ? externalLink('blip-card__credit', c.label.trim(), href) : el('span', 'blip-card__credit', c.label.trim())
+      }))
+    } else if (view.credits) { view.credits.remove(); view.credits = null }
   }
 
   // Starts the lookup for a just-opened card. Writes only while that card is
-  // still the open one: closing it or opening another aborts the lookup.
+  // still the open one: closing it or opening another aborts the lookup, and a
+  // late answer (even from a fetcher that ignores the signal) is dropped.
   function loadDetails(popup, body, slot, info) {
     const key = `${info.name}|${info.lat.toFixed(5)}|${info.lng.toFixed(5)}`
-    const fill = (d) => {
-      slot.replaceChildren()
-      if (d) { renderDetails(body, slot, d); keepInView(popup.getElement?.() ?? null) }
+    const view = { photo: null, credits: null, loading: null }
+    const draw = (d, pending) => {
+      renderDetails(body, slot, view, d, pending)
+      keepInView(popup.getElement?.() ?? null)
     }
-    if (cache.has(key)) { fill(cache.get(key)); return }
-    const loading = el('p', 'blip-card__loading', 'Loading details…')
-    loading.setAttribute('aria-live', 'polite')
-    slot.append(loading)
+    if (cache.has(key)) { const d = cache.get(key); if (d) draw(d, false); return }
+    view.loading = el('p', 'blip-card__loading', 'Loading details…')
+    view.loading.setAttribute('aria-live', 'polite')
+    slot.append(view.loading)
     const ctrl = new AbortController()
     inflight = ctrl
-    lookup(info, ctrl.signal).then((r) => {
-      if (ctrl.signal.aborted || card !== popup) return
+    const live = () => !ctrl.signal.aborted && card === popup
+    const done = (r) => {
+      if (!live()) return
       inflight = null
       if (r.failed) console.debug?.('blip: place details unavailable', r.error ?? '')
-      else cache.set(key, r.details)
-      fill(r.details)
-    }, () => { if (!ctrl.signal.aborted && card === popup) { inflight = null; fill(null) } })
+      if (r.details) draw(r.details, false); else slot.replaceChildren()
+    }
+    if (detailsMode.fn) {
+      Promise.resolve().then(() => detailsMode.fn(info, ctrl.signal)).then(
+        (d) => { if (live()) cache.set(key, d ?? null); done({ details: d ?? null, failed: false }) },
+        (error) => done({ details: null, failed: true, error }))
+      return
+    }
+    const osmSkipped = detailsMode.options.osm && Date.now() < osmUntil
+    const options = osmSkipped ? { ...detailsMode.options, osm: false } : detailsMode.options
+    lookupPlaceDetails(info, options, ctrl.signal, (d) => { if (live()) draw(d, true) }).then((r) => {
+      if (r.aborted || !live()) return
+      if (r.osm === 'ok') { osmFailures = 0; osmUntil = 0 } else if (r.osm === 'failed' && r.osmBackoff) {
+        osmUntil = Date.now() + Math.min(BACKOFF_FIRST_MS * 2 ** osmFailures, BACKOFF_MAX_MS)
+        osmFailures++
+      }
+      // A failure, or an answer without Overpass (in its backoff), is not the full story: ask again next time.
+      if (!r.failed && !osmSkipped) cache.set(key, r.details)
+      done(r)
+    }, (error) => done({ details: null, failed: true, error }))
   }
 
   // Is the press on a pin or a card rather than on the map? Clicks on a pin
@@ -376,7 +414,7 @@ export function enableInteraction(maplibregl, map, options = {}) {
     const base = iconName ? iconBase : ''
     const info = { name, category: categoryLabel(props), icon: iconName || undefined, lng, lat, layer, properties: props }
     // Details only for badges (points): a highlight's title is the integrator's, not a place name.
-    const slot = lookup && point ? el('div', 'blip-card__details') : null
+    const slot = detailsMode && point ? el('div', 'blip-card__details') : null
     const body = cardBody({
       icon: base ? `${base}${iconName}.svg` : '',
       title: name,

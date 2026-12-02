@@ -45,12 +45,13 @@
   /* The attribution wraps to two lines on phones: keep the controls above it. */
   @media (max-width: 600px) { .bar { bottom: 56px; } .locate { bottom: 116px; } .toast { bottom: 176px; } }
   .hint { position: absolute; left: 12px; bottom: 28px; display: flex; align-items: center; gap: 4px;
-          max-width: calc(100% - 200px); padding: 4px 4px 4px 14px; border-radius: 999px;
+          max-width: calc(100% - 200px); padding: 6px 4px 6px 14px; border-radius: 18px;
           background: var(--panel); color: var(--soft); font-size: 13px; font-weight: 600; }
   .hint button { flex: none; width: 32px; height: 32px; border: 0; border-radius: 50%; padding: 0;
                  background: transparent; color: var(--soft); font-size: 18px; line-height: 1; cursor: pointer; }
   .hint button:hover { background: var(--panel-2); color: #fff; }
   .hint[hidden] { display: none; }
+  .hint__privacy { display: block; margin-top: 2px; font-size: 11.5px; font-weight: 500; opacity: 0.85; }
   /* Phones: under the toolbar, where it has the full width (its top is set from the toolbar's height). */
   @media (max-width: 600px) { .hint { bottom: auto; top: 112px; max-width: calc(100% - 64px); font-size: 12.5px; } }
   body.no-ui .panel, body.no-ui .bar, body.no-ui .locate, body.no-ui .toast, body.no-ui .hint, body.no-ui .maplibregl-ctrl-top-right { display: none; }
@@ -92,7 +93,7 @@
   <button id="icons-open">Icons</button>
 </div>
 
-<button class="blip-locate blip-locate--pill locate" data-state="idle">
+<button class="blip-locate blip-locate--pill locate" data-state="idle" aria-pressed="false">
   <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="5"/><path d="M12 1v5M12 18v5M1 12h5M18 12h5"/></svg>
   <span class="locate__label">Locate me</span>
 </button>
@@ -103,7 +104,8 @@
 </div>
 
 <div class="hint" id="hint" role="note">
-  <span id="hint-text">Hover for names · click for details · right-click to drop a pin · Locate me to see yourself</span>
+  <span><span id="hint-text">Hover for names · click for details · right-click to drop a pin · Locate me to see yourself</span>
+    <small class="hint__privacy">Tapping a place looks it up on OpenStreetMap (Overpass) and Wikipedia.</small></span>
   <button id="hint-close" aria-label="Dismiss hint" title="Dismiss">×</button>
 </div>
 
@@ -299,6 +301,7 @@
   const setLocate = (s) => {
     locateState = s
     locate.dataset.state = s
+    locate.setAttribute('aria-pressed', String(s === 'following'))
     locate.querySelector('.locate__label').textContent = LOCATE_LABELS[s]
   }
   const toast = document.getElementById('locate-toast')

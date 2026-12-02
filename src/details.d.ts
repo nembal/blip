@@ -8,8 +8,14 @@ export interface PlaceInfo {
   lat: number
 }
 
+/** A credit line under the card's details. `href` is shown as a link only if it is http(s). */
+export interface Credit {
+  label: string
+  href?: string
+}
+
 export interface Details {
-  /** A Wikipedia lead image (https, on wikimedia.org; anything else is dropped when rendered). */
+  /** A lead image (https, on wikimedia.org; anything else is dropped when rendered). The built-in fetcher sets credit 'Wikimedia Commons' and href to the file page, or 'Wikipedia' and the article for a wiki's local file. */
   photo?: { src: string; alt: string; credit: string; href: string }
   /** The article's opening, trimmed to about 220 characters. */
   summary?: { text: string; source: 'Wikipedia'; href: string }
@@ -21,6 +27,12 @@ export interface Details {
   cuisine?: string
   /** The OSM phone value as written. */
   phone?: string
+  /**
+   * The credit lines to show, one per source shown. The built-in fetcher fills it
+   * ("Summary: Wikipedia (CC BY-SA)", "Photo: Wikimedia Commons", "Details: © OpenStreetMap contributors").
+   * A custom details function gets no credits unless it returns them.
+   */
+  credits?: Credit[]
 }
 
 export interface DetailsOptions {
@@ -32,7 +44,7 @@ export interface DetailsOptions {
   lang?: string
   /** Default 'https://overpass-api.de/api/interpreter'. */
   overpassUrl?: string
-  /** Each request is aborted after this many milliseconds. Default 6000. */
+  /** One deadline for the whole lookup (all requests), in milliseconds; what arrived by then is kept. Default 6000. */
   timeoutMs?: number
 }
 
@@ -46,19 +58,37 @@ export declare const DETAILS_DEFAULTS: Readonly<Required<DetailsOptions>>
  */
 export declare function fetchPlaceDetails(info: PlaceInfo, options?: DetailsOptions, signal?: AbortSignal): Promise<Details | null>
 
-/** fetchPlaceDetails with its outcome: `failed` when a request errored or timed out, `aborted` when `signal` fired. */
-export declare function lookupPlaceDetails(info: PlaceInfo, options?: DetailsOptions, signal?: AbortSignal): Promise<{
+/** The package version, sent in the Api-User-Agent header to Wikipedia. */
+export declare const VERSION: string
+
+/**
+ * fetchPlaceDetails with its outcome. Overpass and the Wikipedia geosearch run in parallel under one deadline;
+ * `onUpdate` is called with the details so far each time more arrives.
+ */
+export declare function lookupPlaceDetails(info: PlaceInfo, options?: DetailsOptions, signal?: AbortSignal, onUpdate?: (details: Details) => void): Promise<{
   details: Details | null
+  /** A request errored or ran out of time: do not cache this result. */
   failed: boolean
+  /** `signal` fired: write nothing. */
   aborted: boolean
+  /** 'off' when options.osm is false. */
+  osm: 'ok' | 'failed' | 'off'
+  /** The Overpass failure is worth backing off from (network, timeout, HTTP 429 or 5xx, an error remark). */
+  osmBackoff: boolean
   error?: unknown
 }>
+
+/** Options with undefined keys dropped, over the defaults; an invalid value falls back to its default. */
+export declare function detailsSettings(options?: DetailsOptions): Required<DetailsOptions>
+
+/** The Wikimedia Commons file page for an upload.wikimedia.org/wikipedia/commons/… image URL, else null. */
+export declare function commonsFilePage(src: string): string | null
 
 /** Lower case, no accents, punctuation, symbols or whitespace: 'Kope & Co.' -> 'kopeco'. */
 export declare function normaliseName(s: string): string
 /** True when both names are equal (and non-empty) after normaliseName. */
 export declare function namesMatch(a: string, b: string): boolean
-/** The URL if it parses and is http: or https:, else null. With addScheme, a bare host gets https://. */
+/** The URL if it parses and is http: or https:, else null. With addScheme, a bare host (also 'host:8080') gets https://. */
 export declare function safeHttpUrl(value: unknown, options?: { addScheme?: boolean }): string | null
 /** An https: URL on wikimedia.org or a subdomain, else null. */
 export declare function safePhotoUrl(value: unknown): string | null

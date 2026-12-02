@@ -1,8 +1,8 @@
 // The maplibre-gl namespace and map are typed structurally, so this file needs
 // no import from maplibre-gl: pass `maplibregl` and your `Map` as they are.
-import type { Details, DetailsOptions, PlaceInfo } from './details.js'
+import type { Credit, Details, DetailsOptions, PlaceInfo } from './details.js'
 
-export type { Details, DetailsOptions, PlaceInfo }
+export type { Credit, Details, DetailsOptions, PlaceInfo }
 
 /** Frozen. */
 export declare const DEFAULT_LAYERS: readonly ['poi-transit', 'poi-general']
@@ -66,14 +66,15 @@ export interface InteractionOptions {
   hoverNames?: boolean
   /** Popup positioning padding: the card flips its anchor, and if it still pokes into this margin the map pans a little, so cards stay clear of your controls. Default 12 px on each side. */
   cardPadding?: { top?: number; right?: number; bottom?: number; left?: number }
-  /** The card's "Open in" row, in order: built-in names or { label, href }. Default ['apple', 'google', 'osm']; [] shows no row. An unknown name throws. */
+  /** The card's "Open in" row, in order: built-in names or { label, href }. Default ['apple', 'google', 'osm']; [] shows no row. An unknown name throws. A link whose href is not http(s), or whose builder throws, is left out. */
   links?: ReadonlyArray<LinkName | CustomLink>
-  /** @deprecated since 0.4.0: use `links`. When given, it replaces the Google Maps builder. */
+  /** @deprecated since 0.4.0: use `links`. When given, it replaces the Google Maps builder (a console warning when `links` has no 'google'). */
   linkFor?: (info: LinkInfo) => string
   /**
    * Fill badge cards with details (photo, summary, hours, cuisine, phone, website) on tap. Default false: no third-party
    * requests. true or an options object uses fetchPlaceDetails (OpenStreetMap Overpass API and Wikipedia; sends the
-   * badge's name and coordinates there). A function is called as (info, signal) and its result rendered the same way.
+   * badge's name and coordinates there); a bad timeoutMs or overpassUrl throws. A function is called as (info, signal) and
+   * its result rendered the same way, with only the `credits` it returns.
    */
   details?: boolean | DetailsOptions | ((info: PlaceInfo, signal: AbortSignal) => Promise<Details | null>)
   onSelect?: (info: SelectInfo) => void
@@ -127,6 +128,7 @@ export interface MapLike {
   getCanvas(): { style: { cursor: string }; focus?(): void }
   getContainer(): { contains(node: Node | null): boolean; getBoundingClientRect?(): { left: number; top: number; right: number; bottom: number } }
   panBy?(offset: [number, number], options?: { duration?: number }): any
+  once?(type: 'moveend', listener: () => void): any
   getStyle(): { metadata?: unknown } | undefined
 }
 

@@ -1,4 +1,4 @@
-import test, { afterEach } from 'node:test'
+import test, { afterEach, mock } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { createExpression, latest } from '@maplibre/maplibre-gl-style-spec'
@@ -16,6 +16,7 @@ class El {
   appendChild(n) { this.append(n); return n }
   removeChild(n) { this.children = this.children.filter((c) => c !== n); if (n.parent === this) n.parent = null; return n }
   remove() { this.parent?.removeChild(this) }
+  prepend(...nodes) { const rest = this.children; this.children = []; this.append(...nodes); this.children.push(...rest) }
   replaceChildren(...nodes) { for (const c of this.children) if (typeof c !== 'string') c.parent = null; this.children = []; this.append(...nodes) }
   setAttribute(k, v) { this.attrs[k] = String(v) }
   getAttribute(k) { return this.attrs[k] ?? null }
@@ -596,9 +597,11 @@ const mockFetch = (route) => {
 }
 const watArun = { properties: { class: 'place_of_worship', subclass: 'buddhist', 'name:en': 'Wat Arun' }, geometry: { type: 'Point', coordinates: [100.4889, 13.7437] } }
 const osmOnly = (tags) => (url) => (url.includes('overpass') ? ok({ elements: [{ type: 'node', tags: { name: 'Wat Arun', ...tags } }] }) : ok({ query: { geosearch: [] } }))
+const commonsA = 'https://upload.wikimedia.org/wikipedia/commons/thumb/a/a1/Wat_Arun.jpg/330px-Wat_Arun.jpg'
 const fullRoute = (url) => {
   if (url.includes('overpass')) return ok({ elements: [{ type: 'way', tags: { 'name:en': 'Wat Arun', opening_hours: 'Mo-Su 08:00-18:00', website: 'https://www.watarun1.com/en', cuisine: 'thai', phone: '+66 2 891 2185', wikipedia: 'en:Wat Arun' } }] })
-  if (url.includes('/page/summary/')) return ok({ type: 'standard', extract: 'Wat Arun is a Buddhist temple.', thumbnail: { source: 'https://upload.wikimedia.org/a.jpg' }, content_urls: { desktop: { page: 'https://en.wikipedia.org/wiki/Wat_Arun' } } })
+  if (url.includes('/page/summary/')) return ok({ type: 'standard', extract: 'Wat Arun is a Buddhist temple.', thumbnail: { source: commonsA }, content_urls: { desktop: { page: 'https://en.wikipedia.org/wiki/Wat_Arun' } } })
+  if (url.includes('list=geosearch')) return ok({ query: { geosearch: [] } })
   throw new Error(`unexpected ${url}`)
 }
 const texts = (root) => walk(root).map((e) => e.textContent)
@@ -619,10 +622,10 @@ test('details: true shows a loading line, then fills photo, summary, hours, cuis
   const loading = find(body, 'blip-card__loading')
   assert.equal(loading.textContent, 'Loading details…'); assert.equal(loading.getAttribute('aria-live'), 'polite')
   await flush()
-  assert.equal(calls.length, 2, 'Overpass, then the summary named by the wikipedia tag')
+  assert.equal(calls.length, 3, 'Overpass and geosearch in parallel, then the summary named by the wikipedia tag')
   assert.equal(find(body, 'blip-card__loading'), undefined, 'loading line removed')
   const img = find(body, 'blip-card__photo')
-  assert.equal(img.tagName, 'IMG'); assert.equal(img.src, 'https://upload.wikimedia.org/a.jpg'); assert.equal(img.alt, ''); assert.equal(img.loading, 'lazy')
+  assert.equal(img.tagName, 'IMG'); assert.equal(img.src, commonsA); assert.equal(img.alt, ''); assert.equal(img.loading, 'lazy')
   assert.equal(find(body, 'blip-card__summary').textContent, 'Wat Arun is a Buddhist temple.')
   const t = texts(body)
   for (const s of ['Hours', 'Mo-Su 08:00-18:00', 'Cuisine', 'Thai', 'Phone', 'Website', 'www.watarun1.com']) assert.ok(t.includes(s), s)
@@ -633,22 +636,28 @@ test('details: true shows a loading line, then fills photo, summary, hours, cuis
   const credits = find(body, 'blip-card__credits')
   const ca = walk(credits).filter((e) => e.tagName === 'A')
   assert.deepEqual(ca.map((e) => [e.textContent, e.href]), [
-    ['Summary & photo: Wikipedia (CC BY-SA)', 'https://en.wikipedia.org/wiki/Wat_Arun'],
+    ['Summary: Wikipedia (CC BY-SA)', 'https://en.wikipedia.org/wiki/Wat_Arun'],
+    ['Photo: Wikimedia Commons', 'https://commons.wikimedia.org/wiki/File:Wat_Arun.jpg'],
     ['Details: © OpenStreetMap contributors', 'https://www.openstreetmap.org/copyright'],
   ])
   assert.equal(body.children.at(-1), credits, 'credits at the bottom')
 })
-test('credits only for the sources shown: OSM rows only, or Wikipedia summary only', async () => {
+test('credits only for the sources shown; a custom function gets only the credits it returns', async () => {
   fakeDocument(); mockFetch(osmOnly({ opening_hours: '24/7' })); let map = fakeMap(); let ml = fakeMaplibre()
   enableInteraction(ml, map, { details: true })
   map.fire('click', 'poi-general', clickEvent(watArun)); await flush()
   let ca = walk(find(ml.popups[0].content, 'blip-card__credits')).filter((e) => e.tagName === 'A').map((e) => e.textContent)
   assert.deepEqual(ca, ['Details: © OpenStreetMap contributors'])
   map = fakeMap(); ml = fakeMaplibre()
-  enableInteraction(ml, map, { details: async () => ({ summary: { text: 'Hi.', source: 'Wikipedia', href: 'https://en.wikipedia.org/wiki/X' } }) })
+  enableInteraction(ml, map, { details: async () => ({ summary: { text: 'Hi.', source: 'Wikipedia', href: 'https://en.wikipedia.org/wiki/X' }, openingHours: '24/7' }) })
   map.fire('click', 'poi-general', clickEvent(watArun)); await flush()
-  ca = walk(find(ml.popups[0].content, 'blip-card__credits')).filter((e) => e.tagName === 'A').map((e) => e.textContent)
-  assert.deepEqual(ca, ['Summary: Wikipedia (CC BY-SA)'])
+  assert.equal(find(ml.popups[0].content, 'blip-card__credits'), undefined, 'no default credits for the function form')
+  map = fakeMap(); ml = fakeMaplibre()
+  enableInteraction(ml, map, { details: async () => ({ openingHours: '24/7', credits: [{ label: 'Hours: My API', href: 'https://api.example/' }, { label: 'Bad link', href: 'javascript:alert(1)' }] }) })
+  map.fire('click', 'poi-general', clickEvent(watArun)); await flush()
+  const cr = find(ml.popups[0].content, 'blip-card__credits')
+  assert.deepEqual(walk(cr).filter((e) => e.tagName === 'A').map((e) => [e.textContent, e.href]), [['Hours: My API', 'https://api.example/']])
+  assert.ok(texts(cr).includes('Bad link'), 'an unsafe credit link is shown as text')
 })
 test('a name mismatch finds nothing: loading line removed, card as before, no credits', async () => {
   fakeDocument(); mockFetch((url) => (url.includes('overpass') ? ok({ elements: [{ tags: { name: 'Wat Pho', opening_hours: '24/7' } }] }) : ok({ query: { geosearch: [{ title: 'Wat Pho' }] } })))
@@ -661,8 +670,9 @@ test('a name mismatch finds nothing: loading line removed, card as before, no cr
   assert.ok(!texts(body).includes('24/7'))
 })
 test('closing the card aborts its requests and nothing is written into it afterwards', async () => {
-  fakeDocument(); let release
-  const calls = mockFetch((url) => new Promise((r) => { release = () => r(fullRoute(url)) }))
+  fakeDocument(); const releases = []
+  const release = () => releases.forEach((f) => f())
+  const calls = mockFetch((url) => new Promise((r) => { releases.push(() => r(fullRoute(url))) }))
   const map = fakeMap(); const ml = fakeMaplibre()
   const ui = enableInteraction(ml, map, { details: true })
   map.fire('click', 'poi-general', clickEvent(watArun)); await flush()
@@ -672,7 +682,7 @@ test('closing the card aborts its requests and nothing is written into it afterw
   assert.equal(calls[0].init.signal.aborted, true)
   release(); await flush()
   assert.equal(JSON.stringify(texts(body)), before, 'closed card untouched')
-  assert.equal(calls.length, 1, 'no Wikipedia request after the close')
+  assert.ok(calls.every((c) => !c.url.includes('/page/summary/')), 'no summary request after the close')
 })
 test('opening another card aborts the first card\'s requests', async () => {
   fakeDocument(); const calls = mockFetch(() => 'hang'); const map = fakeMap(); const ml = fakeMaplibre()
@@ -772,4 +782,151 @@ test('destroy() aborts an in-flight details request', async () => {
   map.fire('click', 'poi-general', clickEvent(watArun)); await flush()
   ui.destroy()
   assert.ok(calls[0].init.signal.aborted)
+})
+
+// --- 0.4 fix pass ---
+test('Wikipedia shows in the card while Overpass is still out; the OSM rows join it later, link row untouched', async () => {
+  fakeDocument(); let releaseOsm
+  mockFetch((url) => {
+    if (url.includes('overpass')) return new Promise((r) => { releaseOsm = () => r(ok({ elements: [{ tags: { name: 'Wat Arun', opening_hours: '24/7' } }] })) })
+    if (url.includes('list=geosearch')) return ok({ query: { geosearch: [{ title: 'Wat Arun' }] } })
+    return fullRoute(url)
+  })
+  const map = fakeMap(); const ml = fakeMaplibre()
+  enableInteraction(ml, map, { details: true })
+  map.fire('click', 'poi-general', clickEvent(watArun)); await flush()
+  const body = ml.popups[0].content
+  const linksRow = find(body, 'blip-card__links')
+  assert.equal(find(body, 'blip-card__summary').textContent, 'Wat Arun is a Buddhist temple.')
+  assert.ok(find(body, 'blip-card__loading'), 'still loading the rest')
+  assert.ok(!texts(body).includes('24/7'))
+  releaseOsm(); await flush()
+  assert.ok(texts(body).includes('24/7'))
+  assert.equal(find(body, 'blip-card__loading'), undefined)
+  assert.equal(find(body, 'blip-card__links'), linksRow, 'the same link row element')
+  assert.equal(walk(body).filter((e) => e.className === 'blip-card__photo').length, 1, 'one photo')
+  assert.equal(walk(body).filter((e) => e.className === 'blip-card__credits').length, 1, 'one credits line')
+  assert.equal(body.children.at(-1).className, 'blip-card__credits')
+})
+test('Wikipedia is rendered within the deadline even when Overpass never answers', async () => {
+  fakeDocument(); const dbg = quietDebug()
+  try {
+    mockFetch((url) => (url.includes('overpass') ? 'hang' : url.includes('list=geosearch') ? ok({ query: { geosearch: [{ title: 'Wat Arun' }] } }) : fullRoute(url)))
+    const map = fakeMap(); const ml = fakeMaplibre()
+    enableInteraction(ml, map, { details: { timeoutMs: 80 } })
+    map.fire('click', 'poi-general', clickEvent(watArun))
+    await new Promise((r) => setTimeout(r, 150)); await flush()
+    const body = ml.popups[0].content
+    assert.ok(find(body, 'blip-card__summary')); assert.equal(find(body, 'blip-card__loading'), undefined)
+  } finally { dbg.restore() }
+})
+test('an Overpass 502 is not cached; Overpass backs off 60 s, then 120 s, and resets on success', async (t) => {
+  fakeDocument(); const dbg = quietDebug()
+  t.mock.timers.enable({ apis: ['Date'], now: 1_000_000 })
+  try {
+    let osmStatus = 502
+    const calls = mockFetch((url) => (url.includes('overpass')
+      ? (osmStatus === 200 ? ok({ elements: [] }) : { ok: false, status: osmStatus, json: async () => ({}) })
+      : ok({ query: { geosearch: [] } })))
+    const map = fakeMap(); const ml = fakeMaplibre()
+    enableInteraction(ml, map, { details: true })
+    const tap = async () => { const n = calls.length; map.fire('click', 'poi-general', clickEvent(watArun)); await flush(); return calls.slice(n).map((c) => (c.url.includes('overpass') ? 'osm' : 'wiki')) }
+    assert.deepEqual(await tap(), ['osm', 'wiki'], 'first tap: both')
+    assert.deepEqual(await tap(), ['wiki'], 'not cached, and Overpass skipped in its backoff')
+    t.mock.timers.tick(59_000)
+    assert.deepEqual(await tap(), ['wiki'], 'still in the 60 s window')
+    t.mock.timers.tick(2_000)
+    assert.deepEqual(await tap(), ['osm', 'wiki'], 'fetched again after the window')
+    t.mock.timers.tick(61_000)
+    assert.deepEqual(await tap(), ['wiki'], 'second failure doubled the window to 120 s')
+    t.mock.timers.tick(60_000)
+    osmStatus = 200
+    assert.deepEqual(await tap(), ['osm', 'wiki'], 'after 120 s')
+    assert.deepEqual(await tap(), [], 'success: cached')
+  } finally { dbg.restore() }
+})
+test('an Overpass timeout or runtime-error remark backs off too; a card abort does not', async (t) => {
+  fakeDocument(); const dbg = quietDebug()
+  t.mock.timers.enable({ apis: ['Date'], now: 1_000_000 })
+  try {
+    const calls = mockFetch((url) => (url.includes('overpass') ? ok({ remark: 'runtime error: out of memory', elements: [] }) : ok({ query: { geosearch: [] } })))
+    const map = fakeMap(); const ml = fakeMaplibre()
+    const ui = enableInteraction(ml, map, { details: true })
+    map.fire('click', 'poi-general', clickEvent(watArun)); await flush()
+    map.fire('click', 'poi-general', clickEvent(watArun)); await flush()
+    assert.equal(calls.filter((c) => c.url.includes('overpass')).length, 1, 'remark error: backoff, and not cached as "nothing found"')
+    assert.equal(calls.filter((c) => c.url.includes('geosearch')).length, 2)
+    const fresh = fakeMap(); const ml2 = fakeMaplibre()
+    const calls2 = mockFetch(() => 'hang')
+    const ui2 = enableInteraction(ml2, fresh, { details: true })
+    fresh.fire('click', 'poi-general', clickEvent(watArun)); await flush()
+    ui2.close()
+    fresh.fire('click', 'poi-general', clickEvent(watArun)); await flush()
+    assert.equal(calls2.filter((c) => c.url.includes('overpass')).length, 2, 'closing the card is not an Overpass failure')
+    ui.destroy(); ui2.destroy()
+  } finally { dbg.restore() }
+})
+test('a custom fetcher that ignores the abort signal never writes into a closed or replaced card', async () => {
+  fakeDocument(); const pending = []
+  const map = fakeMap(); const ml = fakeMaplibre()
+  const ui = enableInteraction(ml, map, { details: () => new Promise((r) => pending.push(r)) })
+  map.fire('click', 'poi-general', clickEvent(watArun)); await flush()
+  const first = ml.popups[0].content
+  const before1 = JSON.stringify(texts(first))
+  map.fire('click', 'poi-transit', clickEvent(siam)); await flush()
+  const second = openPopups(ml)[0].content
+  pending[0]({ openingHours: 'LATE 1' }); await flush()
+  assert.equal(JSON.stringify(texts(first)), before1, 'replaced card untouched')
+  assert.ok(!texts(second).includes('LATE 1'), 'and nothing leaks into the new card')
+  const before2 = JSON.stringify(texts(second))
+  ui.close()
+  pending[1]({ openingHours: 'LATE 2' }); await flush()
+  assert.equal(JSON.stringify(texts(second)), before2, 'closed card untouched')
+})
+test('details options are checked at enable time; undefined keys fall back to defaults', async () => {
+  fakeDocument()
+  for (const bad of [{ timeoutMs: 0 }, { timeoutMs: -5 }, { timeoutMs: Infinity }, { timeoutMs: '6000' }, { overpassUrl: 'javascript:alert(1)' }, { overpassUrl: 'ftp://x.test/' }])
+    assert.throws(() => enableInteraction(fakeMaplibre(), fakeMap(), { details: bad }), /timeoutMs|overpassUrl/, JSON.stringify(bad))
+  const calls = mockFetch((url) => (url.includes('overpass') ? ok({ elements: [] }) : ok({ query: { geosearch: [] } })))
+  const map = fakeMap()
+  enableInteraction(fakeMaplibre(), map, { details: { overpassUrl: undefined, timeoutMs: undefined } })
+  map.fire('click', 'poi-general', clickEvent(watArun)); await flush()
+  assert.ok(calls.some((c) => c.url === 'https://overpass-api.de/api/interpreter'))
+})
+test('linkFor without google in links warns once', () => {
+  fakeDocument(); const warns = []; const w = console.warn; console.warn = (...a) => warns.push(a.join(' '))
+  try {
+    enableInteraction(fakeMaplibre(), fakeMap(), { linkFor: () => 'https://x.test/', links: ['osm'] })
+    enableInteraction(fakeMaplibre(), fakeMap(), { linkFor: () => 'https://x.test/', links: ['apple'] })
+    enableInteraction(fakeMaplibre(), fakeMap(), { linkFor: () => 'https://x.test/' })
+    assert.equal(warns.length, 1); assert.match(warns[0], /linkFor/)
+  } finally { console.warn = w }
+})
+test('a custom link with an unsafe href, or a builder that throws, is left out; the rest of the card stays', () => {
+  fakeDocument(); const map = fakeMap(); const ml = fakeMaplibre()
+  enableInteraction(ml, map, { links: [
+    'osm',
+    { label: 'Evil', href: () => 'javascript:alert(1)' },
+    { label: 'Broken', href: () => { throw new Error('nope') } },
+    { label: 'Fine', href: () => 'https://fine.example/' },
+  ] })
+  map.fire('click', 'poi-transit', clickEvent(siam))
+  assert.deepEqual(links(ml.popups[0].content).map((a) => a.textContent), ['OpenStreetMap', 'Fine'])
+  assert.match(ml.popups[0].content.textContent, /Siam/)
+})
+test('after its pan the card is checked once more (the popup may flip its anchor while the map moves)', () => {
+  fakeDocument(); const map = fakeMap(); const ml = fakeMaplibre(); const pans = []; const onces = []
+  map.panBy = (d) => pans.push(d)
+  map.once = (type, fn) => onces.push([type, fn])
+  map.container.getBoundingClientRect = () => ({ left: 0, top: 0, right: 390, bottom: 844 })
+  let rect = { left: 20, top: 40, right: 280, bottom: 400 }
+  ml.Popup.prototype.getElement = function () { return { contains: () => false, getBoundingClientRect: () => rect } }
+  enableInteraction(ml, map, { cardPadding: { top: 100, right: 12, bottom: 190, left: 12 } })
+  map.fire('click', 'poi-transit', clickEvent(siam))
+  assert.deepEqual(pans, [[0, -60]])
+  assert.equal(onces.length, 1); assert.equal(onces[0][0], 'moveend')
+  rect = { left: 20, top: 560, right: 280, bottom: 900 } // flipped below its point during the pan
+  onces[0][1]()
+  assert.deepEqual(pans[1], [0, 246])
+  assert.equal(onces.length, 1, 'only one re-check, so it cannot loop')
 })
