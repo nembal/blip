@@ -2,6 +2,8 @@
 // The look: flat fills, pale roads with no casing, blocky buildings, and large
 // white outlined place names. No shoreline/depth band (the data has no depth).
 
+import { POI_ICON, TRANSIT_CLASSES } from './poi-icons.mjs'
+
 const SRC = 'openmaptiles'
 
 // English first, then romanised. Places with only a non-Latin name get no
@@ -83,6 +85,37 @@ const placeLabel = (p, { id, classes, minzoom, maxzoom, size, spacing = 0, upper
     'text-halo-color': p.labelHalo,
     'text-halo-width': ['interpolate', ['linear'], ['zoom'], 4, 1.4, 12, 2.2, 16, 3],
   },
+})
+
+// Badge symbol layer on the poi source-layer. `key` is the subclass if set,
+// else the class, looked up in POI_ICON; unmapped features get no icon and are
+// dropped by the filter.
+const poiKey = ['coalesce', ['get', 'subclass'], ['get', 'class']]
+const poiIcon = ['match', poiKey, ...Object.entries(POI_ICON).flat(), '']
+const hasIcon = ['!=', poiIcon, '']
+const hasName = ['!=', NAME, null]
+const isTransit = ['match', ['get', 'class'], TRANSIT_CLASSES, true, false]
+const poiLayer = (p, { id, filter, minzoom, nameZoom }) => ({
+  id,
+  type: 'symbol',
+  source: SRC,
+  'source-layer': 'poi',
+  minzoom,
+  filter,
+  layout: {
+    'icon-image': poiIcon,
+    'icon-size': ['step', ['zoom'], 0.75, 16, 1],
+    'icon-allow-overlap': false,
+    'icon-padding': 10,
+    'text-field': ['step', ['zoom'], '', nameZoom, NAME],
+    'text-font': REGULAR,
+    'text-size': 11,
+    'text-anchor': 'top',
+    'text-offset': [0, 1.3],
+    'text-max-width': 7,
+    'text-optional': true,
+  },
+  paint: { 'text-color': p.label, 'text-halo-color': p.labelHalo, 'text-halo-width': 1.4 },
 })
 
 export function layers(p, { pois = 'transit', buildings3d = false } = {}) {
@@ -316,5 +349,21 @@ export function layers(p, { pois = 'transit', buildings3d = false } = {}) {
     placeLabel(p, { id: 'place-city', classes: ['city'], minzoom: 3, maxzoom: 13, size: [[3, 12], [8, 22], [12, 44]] }),
     placeLabel(p, { id: 'place-state', classes: ['state'], minzoom: 4, maxzoom: 8, size: [[4, 11], [8, 16]], spacing: 0.15, upper: true }),
     placeLabel(p, { id: 'place-country', classes: ['country'], minzoom: 1, maxzoom: 7, size: [[1, 12], [6, 26]], spacing: 0.1, upper: true }),
+    ...(pois === 'none' ? [] : [
+      poiLayer(p, {
+        id: 'poi-transit',
+        filter: ['all', hasName, isTransit, hasIcon],
+        minzoom: 13,
+        nameZoom: 13,
+      }),
+    ]),
+    ...(pois === 'all' ? [
+      poiLayer(p, {
+        id: 'poi-general',
+        filter: ['all', hasName, ['!', isTransit], hasIcon],
+        minzoom: 15.5,
+        nameZoom: 17,
+      }),
+    ] : []),
   ]
 }
