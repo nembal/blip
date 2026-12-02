@@ -180,9 +180,21 @@ function sketchPath(coords, closed, opts, random, retrace) {
   return out
 }
 
-// Holes keep their shape: a wobbling hole could cross the wobbling outer ring.
+// Holes are not wobbled: a wobbling hole would cross the outer ring far more
+// often. (A hole close to the edge can still touch or cross the wobbled outer
+// ring, since only the outer ring moves.) Holes are unwrapped against the outer
+// ring's first longitude, so across ±180° they sit next to it, not 360° away.
+function unwrapHole(r, ref) {
+  if (!Array.isArray(r) || r.length === 0 || typeof ref !== 'number') return copyPath(r)
+  let prev = ref
+  return r.map((c) => {
+    const x = c[0] + 360 * Math.round((prev - c[0]) / 360)
+    prev = x
+    return [x, ...c.slice(1)]
+  })
+}
 const polygon = (rings, opts, random, retrace) =>
-  rings.map((r, i) => (i === 0 ? sketchPath(r, true, opts, random, retrace) : copyPath(r)))
+  rings.map((r, i) => (i === 0 ? sketchPath(r, true, opts, random, retrace) : unwrapHole(r, rings[0]?.[0]?.[0])))
 
 const noBbox = ({ bbox, ...rest }) => rest
 

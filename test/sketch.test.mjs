@@ -271,3 +271,15 @@ test('pass: 2 is a second hand: the same line, retraced a few metres off, still 
   assert.ok(maxDisplacement(square(1000), two, LAT) <= 16 * 1.5)
   assert.throws(() => sketch(f, { pass: 0 }), /pass/)
 })
+
+// --- fix round 2 ---
+test('a hole in a polygon across ±180° is unwrapped next to its outer ring, still unwobbled', () => {
+  const outer = [[179.8, LAT], [-179.8, LAT], [-179.8, LAT + 0.2], [179.8, LAT + 0.2], [179.8, LAT]]
+  const hole = [[-179.95, LAT + 0.05], [-179.85, LAT + 0.05], [-179.85, LAT + 0.15], [-179.95, LAT + 0.15], [-179.95, LAT + 0.05]]
+  const g = sketch({ type: 'Polygon', coordinates: [outer, hole] }, { seed: 1 })
+  const xs = g.coordinates[0].map((c) => c[0])
+  const [lo, hi] = [Math.min(...xs), Math.max(...xs)]
+  for (const [x] of g.coordinates[1]) assert.ok(x >= lo - 1 && x <= hi + 1, `hole lng ${x} vs outer ${lo}..${hi}`)
+  assert.deepEqual(g.coordinates[1].map((c) => c[1]), hole.map((c) => c[1]), 'not wobbled')
+  for (const [i, [x]] of g.coordinates[1].entries()) assert.ok(Math.abs(Math.abs(x - hole[i][0]) % 360) < 1e-9, 'only shifted by whole turns')
+})
