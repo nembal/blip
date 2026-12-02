@@ -2,7 +2,8 @@
   "version": 8,
   "name": "Blip Night",
   "metadata": {
-    "blip:palette": "night"
+    "blip:palette": "night",
+    "blip:base": "https://nembal.github.io/blip/dist/"
   },
   "sources": {
     "openmaptiles": {

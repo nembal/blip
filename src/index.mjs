@@ -57,7 +57,7 @@ export function createStyle({
   return {
     version: 8,
     name: `Blip ${name[0].toUpperCase()}${name.slice(1)}`,
-    metadata: { 'blip:palette': name },
+    metadata: { 'blip:palette': name, 'blip:base': root },
     sources: { openmaptiles: source },
     glyphs: `${root}fonts/{fontstack}/{range}.pbf`,
     sprite: `${root}sprites/blip`,

@@ -67,7 +67,11 @@ export interface CreateStyleOptions {
  * passes straight to `new maplibregl.Map({ style })` or `map.setStyle()`.
  */
 export type BlipStyle = StyleSpecification & {
-  metadata: { 'blip:palette': PaletteName | 'custom' }
+  metadata: {
+    'blip:palette': PaletteName | 'custom'
+    /** The resolved absolute `base` (fonts/, sprites/ and icons/ live under it). */
+    'blip:base': string
+  }
   glyphs: string
   sprite: string
 }

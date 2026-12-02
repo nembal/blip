@@ -67,3 +67,9 @@ test('an explicit attribution is used as given', () => {
   assert.equal(createStyle({ attribution: '© Default tiles, mine' }).sources.openmaptiles.attribution, '© Default tiles, mine')
   assert.throws(() => createStyle({ attribution: 5 }), /attribution must be a string/)
 })
+
+test('the style records its resolved base in metadata', () => {
+  assert.equal(createStyle().metadata['blip:base'], 'https://nembal.github.io/blip/dist/')
+  assert.equal(createStyle({ base: 'https://x.test/blip' }).metadata['blip:base'], 'https://x.test/blip/')
+  assert.equal(createStyle({ palette: 'night' }).metadata['blip:palette'], 'night')
+})

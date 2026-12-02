@@ -48,7 +48,7 @@ test('the files list ships everything a git or npm install needs', () => {
 test('every JavaScript export has a types condition pointing at a .d.ts that exists', () => {
   const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'))
   const js = Object.entries(pkg.exports).filter(([, e]) => (typeof e === 'string' ? e : e.default).endsWith('.mjs'))
-  assert.deepEqual(js.map(([k]) => k), ['.', './overlays', './player-marker'])
+  assert.deepEqual(js.map(([k]) => k), ['.', './overlays', './player-marker', './interact'])
   for (const [key, entry] of js) {
     assert.equal(typeof entry, 'object', `${key} uses conditions`)
     assert.equal(Object.keys(entry)[0], 'types', `${key}: types comes first`)

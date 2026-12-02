@@ -67,6 +67,11 @@
       "default": "./src/player-marker.mjs"
     },
     "./player-marker.css": "./src/player-marker.css",
+    "./interact": {
+      "types": "./src/interact.d.ts",
+      "default": "./src/interact.mjs"
+    },
+    "./interact.css": "./src/interact.css",
     "./dist/*": "./dist/*"
   }
 }

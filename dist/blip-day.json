@@ -2,7 +2,8 @@
   "version": 8,
   "name": "Blip Day",
   "metadata": {
-    "blip:palette": "day"
+    "blip:palette": "day",
+    "blip:base": "https://nembal.github.io/blip/dist/"
   },
   "sources": {
     "openmaptiles": {

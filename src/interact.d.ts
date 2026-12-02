@@ -1,0 +1,105 @@
+// The maplibre-gl namespace and map are typed structurally, so this file needs
+// no import from maplibre-gl: pass `maplibregl` and your `Map` as they are.
+
+export declare const DEFAULT_LAYERS: readonly ['poi-transit', 'poi-general']
+
+export interface LngLatLike {
+  lng: number
+  lat: number
+}
+
+/** What a link builder receives. `name` is absent for a dropped pin. */
+export interface LinkInfo {
+  name?: string
+  lng: number
+  lat: number
+}
+
+/** What onSelect receives when a card opens for a feature. */
+export interface SelectInfo {
+  name: string
+  /** Human label from subclass/class/kind, e.g. "Subway"; '' when unknown. */
+  category: string
+  /** Badge icon name, e.g. 'metro', when the feature maps to one. */
+  icon?: string
+  /** The card's anchor: the feature's point, or the click for lines and areas. */
+  lng: number
+  lat: number
+  /** The interactive layer id that was tapped. */
+  layer: string
+  /** The feature's properties (from OpenStreetMap: untrusted). */
+  properties: Record<string, unknown>
+}
+
+export interface PinHandle {
+  readonly lng: number
+  readonly lat: number
+  /** Removes the pin (and its card, if open). Safe to call twice. */
+  remove(): void
+}
+
+export interface InteractionOptions {
+  /** Interactive layer ids. Default ['poi-transit', 'poi-general']; missing layers are fine. */
+  layers?: string[]
+  /** Right-click and touch long-press drop a pin. Default true. Long-press needs maplibre-gl >= 6.11. */
+  pins?: boolean
+  /** Builds the card's map link. Default: a Google Maps search (see googleMapsLink). */
+  linkFor?: (info: LinkInfo) => string
+  onSelect?: (info: SelectInfo) => void
+  onPin?: (pin: PinHandle) => void
+  /** Absolute URL of Blip's icons/ folder. Default: the style's metadata['blip:base'] + 'icons/'; none, no badge image. */
+  iconBase?: string
+}
+
+export interface Interaction {
+  /** Removes every handler, the open card and all pins, and restores the cursor. */
+  destroy(): void
+  dropPin(lngLat: LngLatLike): PinHandle
+  clearPins(): void
+  /** Closes the open card, if any. */
+  close(): void
+}
+
+/** The parts of the maplibre-gl namespace this module uses. */
+export interface MaplibreLike {
+  Popup: new (options: {
+    className: string
+    maxWidth: string
+    closeButton: boolean
+    focusAfterOpen: boolean
+    offset?: number
+  }) => {
+    setLngLat(lngLat: [number, number]): any
+    setDOMContent(node: Node): any
+    addTo(map: any): any
+    on(type: 'close', listener: () => void): any
+    remove(): any
+  }
+  Marker: new (options: { element: HTMLElement; anchor: 'bottom' }) => {
+    setLngLat(lngLat: [number, number]): any
+    addTo(map: any): any
+    remove(): any
+  }
+}
+
+/** The parts of a maplibre-gl Map this module uses. */
+export interface MapLike {
+  on(type: string, layerOrListener: string | ((e: any) => void), listener?: (e: any) => void): any
+  off(type: string, layerOrListener: string | ((e: any) => void), listener?: (e: any) => void): any
+  getCanvas(): { style: { cursor: string } }
+  getStyle(): { metadata?: unknown } | undefined
+}
+
+export declare function enableInteraction(maplibregl: MaplibreLike, map: MapLike, options?: InteractionOptions): Interaction
+
+/** Google Maps URL: a name search at the point (zoom 17), or a coordinate search without a name. Coordinates rounded to 6 decimals. */
+export declare function googleMapsLink(info: LinkInfo): string
+
+/** The badge icon name the style draws for a POI feature, or '' when none. */
+export declare function poiIconFor(properties: { class?: string; subclass?: string }): string
+
+/** English name, then romanised name, then a highlight title; undefined when none. */
+export declare function featureName(properties: Record<string, unknown>): string | undefined
+
+/** "place_of_worship" -> "Place of worship", from subclass, class or kind; '' when none. */
+export declare function categoryLabel(properties: Record<string, unknown>): string
