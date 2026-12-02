@@ -6,15 +6,17 @@
   "license": "MIT",
   "scripts": {
     "test": "node --test test/",
-    "build": "node build.mjs",
+    "build": "node build.mjs && node icons/build.mjs",
     "validate": "gl-style-validate dist/blip-day.json && gl-style-validate dist/blip-night.json",
     "demo": "npx serve -l tcp://0.0.0.0:4173 ."
   },
   "devDependencies": {
     "@mapbox/vector-tile": "^3.0.0",
     "@maplibre/maplibre-gl-style-spec": "^27.0.0",
+    "@phosphor-icons/core": "^2.1.1",
     "maplibre-gl": "^6.20.0",
-    "pbf": "^5.2.1"
+    "pbf": "^5.2.1",
+    "sharp": "^0.35.6"
   },
   "exports": {
     ".": "./src/index.mjs",

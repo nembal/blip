@@ -1,0 +1,502 @@
+[
+  {
+    "name": "accessible",
+    "family": "service"
+  },
+  {
+    "name": "airport",
+    "family": "transit"
+  },
+  {
+    "name": "apartment",
+    "family": "stay"
+  },
+  {
+    "name": "atm",
+    "family": "service"
+  },
+  {
+    "name": "bags",
+    "family": "shop"
+  },
+  {
+    "name": "bakery",
+    "family": "coffee"
+  },
+  {
+    "name": "bank",
+    "family": "service"
+  },
+  {
+    "name": "bar",
+    "family": "drink"
+  },
+  {
+    "name": "beach",
+    "family": "nature"
+  },
+  {
+    "name": "beer",
+    "family": "drink"
+  },
+  {
+    "name": "bike",
+    "family": "transit"
+  },
+  {
+    "name": "boat",
+    "family": "transit"
+  },
+  {
+    "name": "bookshop",
+    "family": "shop"
+  },
+  {
+    "name": "bridge",
+    "family": "sight"
+  },
+  {
+    "name": "brunch",
+    "family": "coffee"
+  },
+  {
+    "name": "burger",
+    "family": "food"
+  },
+  {
+    "name": "bus",
+    "family": "transit"
+  },
+  {
+    "name": "cable-car",
+    "family": "transit"
+  },
+  {
+    "name": "cake",
+    "family": "coffee"
+  },
+  {
+    "name": "campfire",
+    "family": "nature"
+  },
+  {
+    "name": "camping",
+    "family": "stay"
+  },
+  {
+    "name": "car",
+    "family": "transit"
+  },
+  {
+    "name": "castle",
+    "family": "sight"
+  },
+  {
+    "name": "challenge",
+    "family": "quest"
+  },
+  {
+    "name": "champagne",
+    "family": "drink"
+  },
+  {
+    "name": "cheese",
+    "family": "food"
+  },
+  {
+    "name": "church",
+    "family": "sight"
+  },
+  {
+    "name": "cinema",
+    "family": "sight"
+  },
+  {
+    "name": "closed",
+    "family": "alert"
+  },
+  {
+    "name": "clothes",
+    "family": "shop"
+  },
+  {
+    "name": "club",
+    "family": "drink"
+  },
+  {
+    "name": "cocktail",
+    "family": "drink"
+  },
+  {
+    "name": "coffee",
+    "family": "coffee"
+  },
+  {
+    "name": "collectible",
+    "family": "quest"
+  },
+  {
+    "name": "cookies",
+    "family": "coffee"
+  },
+  {
+    "name": "danger",
+    "family": "alert"
+  },
+  {
+    "name": "deals",
+    "family": "shop"
+  },
+  {
+    "name": "dessert",
+    "family": "food"
+  },
+  {
+    "name": "directions",
+    "family": "service"
+  },
+  {
+    "name": "electronics",
+    "family": "shop"
+  },
+  {
+    "name": "emergency",
+    "family": "alert"
+  },
+  {
+    "name": "ev-charging",
+    "family": "transit"
+  },
+  {
+    "name": "ferry",
+    "family": "transit"
+  },
+  {
+    "name": "fire",
+    "family": "alert"
+  },
+  {
+    "name": "first-aid",
+    "family": "alert"
+  },
+  {
+    "name": "fish",
+    "family": "food"
+  },
+  {
+    "name": "flood",
+    "family": "alert"
+  },
+  {
+    "name": "forest",
+    "family": "nature"
+  },
+  {
+    "name": "fuel",
+    "family": "transit"
+  },
+  {
+    "name": "gallery",
+    "family": "sight"
+  },
+  {
+    "name": "garden",
+    "family": "nature"
+  },
+  {
+    "name": "gifts",
+    "family": "shop"
+  },
+  {
+    "name": "guesthouse",
+    "family": "stay"
+  },
+  {
+    "name": "gym",
+    "family": "service"
+  },
+  {
+    "name": "hiking",
+    "family": "nature"
+  },
+  {
+    "name": "hospital",
+    "family": "service"
+  },
+  {
+    "name": "hostel",
+    "family": "stay"
+  },
+  {
+    "name": "hotel",
+    "family": "stay"
+  },
+  {
+    "name": "info",
+    "family": "service"
+  },
+  {
+    "name": "juice",
+    "family": "coffee"
+  },
+  {
+    "name": "karaoke",
+    "family": "drink"
+  },
+  {
+    "name": "key",
+    "family": "quest"
+  },
+  {
+    "name": "lake",
+    "family": "nature"
+  },
+  {
+    "name": "landmark",
+    "family": "sight"
+  },
+  {
+    "name": "laundry",
+    "family": "service"
+  },
+  {
+    "name": "library",
+    "family": "service"
+  },
+  {
+    "name": "live-music",
+    "family": "drink"
+  },
+  {
+    "name": "luggage",
+    "family": "stay"
+  },
+  {
+    "name": "mall",
+    "family": "shop"
+  },
+  {
+    "name": "map",
+    "family": "quest"
+  },
+  {
+    "name": "market",
+    "family": "shop"
+  },
+  {
+    "name": "massage",
+    "family": "service"
+  },
+  {
+    "name": "metro",
+    "family": "transit"
+  },
+  {
+    "name": "mosque",
+    "family": "sight"
+  },
+  {
+    "name": "mountain",
+    "family": "nature"
+  },
+  {
+    "name": "museum",
+    "family": "sight"
+  },
+  {
+    "name": "night-market",
+    "family": "shop"
+  },
+  {
+    "name": "noodles",
+    "family": "food"
+  },
+  {
+    "name": "palace",
+    "family": "sight"
+  },
+  {
+    "name": "park",
+    "family": "nature"
+  },
+  {
+    "name": "parking",
+    "family": "transit"
+  },
+  {
+    "name": "pet",
+    "family": "service"
+  },
+  {
+    "name": "pharmacy",
+    "family": "service"
+  },
+  {
+    "name": "phone",
+    "family": "service"
+  },
+  {
+    "name": "photo-spot",
+    "family": "sight"
+  },
+  {
+    "name": "pizza",
+    "family": "food"
+  },
+  {
+    "name": "police",
+    "family": "service"
+  },
+  {
+    "name": "post",
+    "family": "service"
+  },
+  {
+    "name": "pub",
+    "family": "drink"
+  },
+  {
+    "name": "quest",
+    "family": "quest"
+  },
+  {
+    "name": "quest-done",
+    "family": "quest"
+  },
+  {
+    "name": "resort",
+    "family": "stay"
+  },
+  {
+    "name": "restaurant",
+    "family": "food"
+  },
+  {
+    "name": "rice",
+    "family": "food"
+  },
+  {
+    "name": "roadworks",
+    "family": "alert"
+  },
+  {
+    "name": "roastery",
+    "family": "coffee"
+  },
+  {
+    "name": "rooftop",
+    "family": "drink"
+  },
+  {
+    "name": "school",
+    "family": "service"
+  },
+  {
+    "name": "scooter",
+    "family": "transit"
+  },
+  {
+    "name": "seafood",
+    "family": "food"
+  },
+  {
+    "name": "secret",
+    "family": "quest"
+  },
+  {
+    "name": "shoes",
+    "family": "shop"
+  },
+  {
+    "name": "shop",
+    "family": "shop"
+  },
+  {
+    "name": "spicy",
+    "family": "food"
+  },
+  {
+    "name": "star",
+    "family": "quest"
+  },
+  {
+    "name": "street-food",
+    "family": "food"
+  },
+  {
+    "name": "sunset",
+    "family": "nature"
+  },
+  {
+    "name": "supermarket",
+    "family": "shop"
+  },
+  {
+    "name": "swim",
+    "family": "nature"
+  },
+  {
+    "name": "taxi",
+    "family": "transit"
+  },
+  {
+    "name": "tea",
+    "family": "coffee"
+  },
+  {
+    "name": "temple",
+    "family": "sight"
+  },
+  {
+    "name": "theatre",
+    "family": "sight"
+  },
+  {
+    "name": "toilet",
+    "family": "service"
+  },
+  {
+    "name": "train",
+    "family": "transit"
+  },
+  {
+    "name": "tram",
+    "family": "transit"
+  },
+  {
+    "name": "treasure",
+    "family": "quest"
+  },
+  {
+    "name": "trophy",
+    "family": "quest"
+  },
+  {
+    "name": "vegetarian",
+    "family": "food"
+  },
+  {
+    "name": "viewpoint",
+    "family": "sight"
+  },
+  {
+    "name": "walk",
+    "family": "nature"
+  },
+  {
+    "name": "warning",
+    "family": "alert"
+  },
+  {
+    "name": "wifi",
+    "family": "service"
+  },
+  {
+    "name": "wildlife",
+    "family": "nature"
+  },
+  {
+    "name": "wine",
+    "family": "drink"
+  }
+]
