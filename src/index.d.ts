@@ -24,6 +24,8 @@ export interface Palette {
   path: string
   rail: string
   transit: string
+  /** Underground metro lines. Optional in custom palettes: falls back to `transit`. */
+  transitTunnel?: string
   runway: string
   boundary: string
   label: string
@@ -38,9 +40,10 @@ export type PoiMode = 'none' | 'transit' | 'all'
 
 export declare const palettes: Readonly<Record<PaletteName, Palette>>
 export declare const PALETTE_KEYS: readonly PaletteKey[]
+export declare const OPTIONAL_PALETTE_KEYS: readonly PaletteKey[]
 
 export interface CreateStyleOptions {
-  /** 'day' (default), 'night' or a palette object with every PALETTE_KEYS key. */
+  /** 'day' (default), 'night' or a palette object with every PALETTE_KEYS key (OPTIONAL_PALETTE_KEYS may be left out). */
   palette?: PaletteName | Palette
   /**
    * Where fonts/ and sprites/ live. Default 'https://nembal.github.io/blip/dist/'.

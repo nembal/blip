@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { featureFilter } from '@maplibre/maplibre-gl-style-spec'
-import { createStyle } from '../src/index.mjs'
+import { createStyle, palettes } from '../src/index.mjs'
 
 // Real OpenFreeMap z14 transportation features around Siam (BTS skytrain on
 // viaducts, MRT underground). Captured with scripts/inspect-tile.mjs.
@@ -42,4 +42,17 @@ test('mainline rail stays on the rail layer, not pink', () => {
   const main = { geometryType: 'LineString', properties: { class: 'rail', subclass: 'rail', brunnel: 'bridge' } }
   assert.equal(draws(style.layers.find((l) => l.id === 'rail'), main), true)
   for (const l of style.layers.filter((l) => l.id.startsWith('transit'))) assert.equal(draws(l, main), false)
+})
+
+test('underground lines are solid, opaque and use transitTunnel', () => {
+  const tunnel = createStyle().layers.find((l) => l.id === 'transit-tunnel')
+  assert.equal(tunnel.paint['line-color'], palettes.day.transitTunnel)
+  assert.equal(tunnel.paint['line-dasharray'], undefined)
+  assert.equal(tunnel.paint['line-opacity'], undefined)
+})
+
+test('a custom palette without transitTunnel still works and falls back to transit', () => {
+  const { transitTunnel, ...older } = palettes.day
+  const tunnel = createStyle({ palette: older }).layers.find((l) => l.id === 'transit-tunnel')
+  assert.equal(tunnel.paint['line-color'], older.transit)
 })

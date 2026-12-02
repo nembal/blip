@@ -1,7 +1,7 @@
 import { layers } from './layers.mjs'
-import { palettes, PALETTE_KEYS } from './palettes.mjs'
+import { palettes, PALETTE_KEYS, OPTIONAL_PALETTE_KEYS } from './palettes.mjs'
 
-export { palettes, PALETTE_KEYS }
+export { palettes, PALETTE_KEYS, OPTIONAL_PALETTE_KEYS }
 
 const ATTRIBUTION =
   '<a href="https://openfreemap.org" target="_blank">OpenFreeMap</a> ' +
@@ -16,7 +16,7 @@ function resolvePalette(palette) {
     return [palette, palettes[palette]]
   }
   if (!palette || typeof palette !== 'object') throw new Error('palette must be a name or a palette object')
-  const missing = PALETTE_KEYS.filter((k) => !(k in palette))
+  const missing = PALETTE_KEYS.filter((k) => !OPTIONAL_PALETTE_KEYS.includes(k) && !(k in palette))
   if (missing.length) throw new Error(`Palette is missing keys: ${missing.join(', ')}`)
   return ['custom', palette]
 }

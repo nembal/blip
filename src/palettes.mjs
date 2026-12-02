@@ -25,6 +25,7 @@ export const day = {
   path: '#d6dcdf',
   rail: '#6f7d8a',
   transit: '#ff5fa2',
+  transitTunnel: '#6a2fb5', // underground metro: deep purple, solid
   runway: '#d9dfe2',
   boundary: '#6f7b85',
   label: '#ffffff',
@@ -53,6 +54,7 @@ export const night = {
   path: '#3a3f66',
   rail: '#5a6088',
   transit: '#ff5fa2',
+  transitTunnel: '#b04dff', // underground metro: saturated violet, apart from the lavender roads
   runway: '#454b78',
   boundary: '#5a6088',
   label: '#ffffff',
@@ -63,6 +65,9 @@ export const night = {
 
 export const palettes = { day, night }
 export const PALETTE_KEYS = Object.keys(day)
+// Keys added after 0.4.0. A custom palette may leave them out; the style falls
+// back to an older key (transitTunnel → transit) so existing palettes keep working.
+export const OPTIONAL_PALETTE_KEYS = ['transitTunnel']
 
 // Highlight colours for user GeoJSON (see overlays.mjs). Saturated enough to
 // read on both the pale day land and the deep navy night land. Not part of the

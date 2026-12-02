@@ -21,6 +21,11 @@ for (const [name, p] of Object.entries(palettes)) {
   test(`${name}: major roads separate from land`, () => assert.ok(contrast(p.roadMajor, p.land) >= 1.25))
   test(`${name}: major roads separate from buildings`, () => assert.ok(contrast(p.roadMajor, p.building) >= 2, contrast(p.roadMajor, p.building).toFixed(3)))
   test(`${name}: buildings separate from land`, () => assert.ok(contrast(p.building, p.land) >= 1.25))
+  test(`${name}: underground metro stands out from land, streets and the overground line`, () => {
+    assert.ok(contrast(p.transitTunnel, p.land) >= 2.5, contrast(p.transitTunnel, p.land).toFixed(3))
+    assert.ok(contrast(p.transitTunnel, p.roadMinor) >= 2, contrast(p.transitTunnel, p.roadMinor).toFixed(3))
+    assert.notEqual(p.transitTunnel, p.transit)
+  })
   test(`${name}: landuse tints are distinct colours`, () =>
     assert.equal(new Set([p.land, p.residential, p.commercial, p.industrial, p.civic, p.green]).size, 6))
 }
