@@ -19,7 +19,7 @@ test('committed dist matches a fresh build', () => {
 })
 
 test('forbidden names appear nowhere in tracked files', () => {
-  const hits = sh("git grep -n -i -E 'gta|leonida|rockstar|mapgenie' -- . ':!docs' ':!test/package.test.mjs' || true")
+  const hits = sh("git grep -n -i -E 'gta|leonida|rockstar|mapgenie' -- . ':!test/package.test.mjs' || true")
   assert.equal(hits, '')
 })
 
