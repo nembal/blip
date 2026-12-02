@@ -2,7 +2,7 @@ import test, { afterEach } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { createExpression, latest } from '@maplibre/maplibre-gl-style-spec'
-import { enableInteraction, googleMapsLink, poiIconFor, categoryLabel, featureName, DEFAULT_LAYERS } from '../src/interact.mjs'
+import { enableInteraction, googleMapsLink, linkBuilders, poiIconFor, categoryLabel, featureName, DEFAULT_LAYERS } from '../src/interact.mjs'
 import { POI_ICON } from '../src/poi-icons.mjs'
 import { createStyle } from '../src/index.mjs'
 
@@ -12,8 +12,11 @@ class El {
     this.tagName = tag.toUpperCase(); this.children = []; this.attrs = {}; this.listeners = {}
     this.className = ''; this.style = {}; this._text = ''; doc.created.push(this)
   }
-  append(...nodes) { this.children.push(...nodes) }
-  appendChild(n) { this.children.push(n); return n }
+  append(...nodes) { for (const n of nodes) { if (typeof n !== 'string') { n.parent?.removeChild(n); n.parent = this } this.children.push(n) } }
+  appendChild(n) { this.append(n); return n }
+  removeChild(n) { this.children = this.children.filter((c) => c !== n); if (n.parent === this) n.parent = null; return n }
+  remove() { this.parent?.removeChild(this) }
+  replaceChildren(...nodes) { for (const c of this.children) if (typeof c !== 'string') c.parent = null; this.children = []; this.append(...nodes) }
   setAttribute(k, v) { this.attrs[k] = String(v) }
   getAttribute(k) { return this.attrs[k] ?? null }
   addEventListener(t, f) { this.listeners[t] = f }
@@ -26,8 +29,10 @@ class El {
 }
 const walk = (el, out = []) => { out.push(el); for (const c of el.children) if (typeof c !== 'string') walk(c, out); return out }
 const find = (root, cls) => walk(root).find((e) => e.className.split(' ').includes(cls))
+const links = (root) => walk(root).filter((e) => e.tagName === 'A' && e.className.split(' ').includes('blip-card__link'))
+const linkNamed = (root, label) => links(root).find((e) => e.textContent === label)
 
-const saved = ['document', 'matchMedia'].map((k) => [k, Object.getOwnPropertyDescriptor(globalThis, k)])
+const saved = ['document', 'matchMedia', 'fetch'].map((k) => [k, Object.getOwnPropertyDescriptor(globalThis, k)])
 afterEach(() => {
   for (const [k, d] of saved) { if (d) Object.defineProperty(globalThis, k, d); else delete globalThis[k] }
 })
@@ -168,10 +173,9 @@ test('a click on a named feature opens one card with badge, name, category and t
   assert.equal(p.opts.closeButton, true); assert.equal(p.opts.focusAfterOpen, true)
   assert.deepEqual(p.lngLat, [100.534127, 13.745601])
   assert.match(p.content.textContent, /Siam/); assert.match(p.content.textContent, /Subway/)
-  const link = walk(p.content).find((e) => e.tagName === 'A')
+  const link = linkNamed(p.content, 'Google Maps')
   assert.equal(link.href, 'https://www.google.com/maps/search/Siam/@13.745601,100.534127,17z')
   assert.equal(link.target, '_blank'); assert.equal(link.rel, 'noopener')
-  assert.equal(link.textContent, 'Open in Google Maps')
   const img = walk(p.content).find((e) => e.tagName === 'IMG')
   assert.equal(img.src, 'https://x.test/blip/icons/metro.svg'); assert.equal(img.alt, '')
   assert.equal(selected.length, 1); assert.equal(selected[0].name, 'Siam'); assert.equal(selected[0].layer, 'poi-transit')
@@ -205,7 +209,7 @@ test('a custom linkFor builds the link', () => {
   fakeDocument(); const map = fakeMap(); const ml = fakeMaplibre(); const seen = []
   enableInteraction(ml, map, { linkFor: (info) => { seen.push(info); return `https://maps.example/?q=${info.lat},${info.lng}` } })
   map.fire('click', 'poi-transit', clickEvent(siam))
-  assert.equal(walk(ml.popups[0].content).find((e) => e.tagName === 'A').href, 'https://maps.example/?q=13.745601,100.534127')
+  assert.equal(linkNamed(ml.popups[0].content, 'Google Maps').href, 'https://maps.example/?q=13.745601,100.534127')
   assert.deepEqual(seen[0], { name: 'Siam', lng: 100.534127, lat: 13.745601 })
 })
 test('a name with markup ends up as text and creates no element', () => {
@@ -269,7 +273,7 @@ test('clicking a pin opens its card and stops the click reaching the map; Remove
   const card = openPopups(ml)[0]
   assert.match(card.content.textContent, /Dropped pin/)
   assert.match(card.content.textContent, /13\.745500, 100\.534700/)
-  assert.equal(walk(card.content).find((e) => e.tagName === 'A').href, 'https://www.google.com/maps/search/?api=1&query=13.7455,100.5347')
+  assert.equal(linkNamed(card.content, 'Google Maps').href, 'https://www.google.com/maps/search/?api=1&query=13.7455,100.5347')
   const remove = walk(card.content).find((e) => e.tagName === 'BUTTON' && e.textContent === 'Remove pin')
   remove.click()
   assert.ok(ml.markers[0].removed); assert.equal(openPopups(ml).length, 0)
@@ -360,7 +364,7 @@ test('a pin dropped on a world copy gets wrapped coordinates in its card and lin
   assert.equal(pins[0].lng, 100.5)
   const card = openPopups(ml)[0]
   assert.match(card.content.textContent, /13\.700000, 100\.500000/)
-  assert.equal(walk(card.content).find((e) => e.tagName === 'A').href, 'https://www.google.com/maps/search/?api=1&query=13.7,100.5')
+  assert.equal(linkNamed(card.content, 'Google Maps').href, 'https://www.google.com/maps/search/?api=1&query=13.7,100.5')
   const ui2 = enableInteraction(ml, fakeMap())
   ui2.dropPin({ lng: -259.5, lat: 1 }).remove
   ml.markers.at(-1).opts.element.click()
@@ -497,4 +501,275 @@ test('a card that would sit over a padded corner pans the map just enough', () =
   ml.Popup.prototype.getElement = function () { return { contains: () => false, getBoundingClientRect: () => ({ left: 100, top: 200, right: 300, bottom: 400 }) } }
   map.fire('click', 'poi-transit', clickEvent(siam))
   assert.equal(pans.length, 1, 'a card that fits does not move the map')
+})
+
+// --- 0.4: neutral "Open in…" links ---
+const thai = { properties: { class: 'place_of_worship', 'name:en': 'วัด & Co Bar' }, geometry: { type: 'Point', coordinates: [100.4913, 13.75] } }
+test('the card has an "Open in" row: Apple Maps, Google Maps, OpenStreetMap, with exact, encoded hrefs', () => {
+  fakeDocument(); const map = fakeMap(); const ml = fakeMaplibre()
+  enableInteraction(ml, map)
+  map.fire('click', 'poi-general', clickEvent(thai))
+  const row = find(ml.popups[0].content, 'blip-card__links')
+  assert.ok(row); assert.equal(row.getAttribute('role'), 'group'); assert.equal(row.getAttribute('aria-label'), 'Open in')
+  const ls = links(ml.popups[0].content)
+  assert.deepEqual(ls.map((a) => a.textContent), ['Apple Maps', 'Google Maps', 'OpenStreetMap'])
+  const q = encodeURIComponent('วัด & Co Bar')
+  assert.equal(q, '%E0%B8%A7%E0%B8%B1%E0%B8%94%20%26%20Co%20Bar')
+  assert.deepEqual(ls.map((a) => a.href), [
+    `https://maps.apple.com/?ll=13.75,100.4913&q=${q}`,
+    `https://www.google.com/maps/search/${q}/@13.75,100.4913,17z`,
+    'https://www.openstreetmap.org/?mlat=13.75&mlon=100.4913#map=18/13.75/100.4913',
+  ])
+  for (const a of ls) { assert.equal(a.target, '_blank'); assert.equal(a.rel, 'noopener') }
+})
+test('linkBuilders: apple names a nameless point "Dropped pin"; all wrap and round to 6 decimals', () => {
+  assert.ok(Object.isFrozen(linkBuilders))
+  assert.deepEqual(Object.keys(linkBuilders), ['apple', 'google', 'osm'])
+  assert.equal(linkBuilders.apple({ lng: 460.12345678, lat: 13.1 }), 'https://maps.apple.com/?ll=13.1,100.123457&q=Dropped%20pin')
+  assert.equal(linkBuilders.osm({ lng: -259.5, lat: 1.0000004 }), 'https://www.openstreetmap.org/?mlat=1&mlon=100.5#map=18/1/100.5')
+  assert.equal(linkBuilders.google, googleMapsLink)
+})
+test("links: ['osm'] shows only OpenStreetMap; a custom object uses its label and href", () => {
+  fakeDocument(); let map = fakeMap(); let ml = fakeMaplibre()
+  enableInteraction(ml, map, { links: ['osm'] })
+  map.fire('click', 'poi-transit', clickEvent(siam))
+  assert.deepEqual(links(ml.popups[0].content).map((a) => a.textContent), ['OpenStreetMap'])
+  map = fakeMap(); ml = fakeMaplibre(); const seen = []
+  enableInteraction(ml, map, { links: ['google', { label: 'Grab', href: (i) => { seen.push(i); return `https://grab.example/?to=${i.lat},${i.lng}` } }] })
+  map.fire('click', 'poi-transit', clickEvent(siam))
+  const ls = links(ml.popups[0].content)
+  assert.deepEqual(ls.map((a) => a.textContent), ['Google Maps', 'Grab'])
+  assert.equal(ls[1].href, 'https://grab.example/?to=13.745601,100.534127')
+  assert.deepEqual(seen[0], { name: 'Siam', lng: 100.534127, lat: 13.745601 })
+})
+test('links: [] shows no link row, on a badge card or a pin card', () => {
+  fakeDocument(); const map = fakeMap(); const ml = fakeMaplibre()
+  const ui = enableInteraction(ml, map, { links: [] })
+  map.fire('click', 'poi-transit', clickEvent(siam))
+  assert.equal(find(ml.popups[0].content, 'blip-card__links'), undefined)
+  ui.dropPin({ lng: 1, lat: 2 }); ml.markers[0].opts.element.click()
+  assert.equal(find(openPopups(ml)[0].content, 'blip-card__links'), undefined)
+  assert.ok(walk(openPopups(ml)[0].content).some((e) => e.textContent === 'Remove pin'))
+})
+test('an unknown link name or a malformed custom link throws at enable time, naming it', () => {
+  fakeDocument()
+  assert.throws(() => enableInteraction(fakeMaplibre(), fakeMap(), { links: ['apple', 'waze'] }), /waze/)
+  assert.throws(() => enableInteraction(fakeMaplibre(), fakeMap(), { links: [{ label: 'X' }] }), /href/)
+  assert.throws(() => enableInteraction(fakeMaplibre(), fakeMap(), { links: 'osm' }), /links/)
+})
+test('the deprecated linkFor still replaces the Google builder only', () => {
+  fakeDocument(); const map = fakeMap(); const ml = fakeMaplibre()
+  enableInteraction(ml, map, { linkFor: () => 'https://maps.example/' })
+  map.fire('click', 'poi-transit', clickEvent(siam))
+  const ls = links(ml.popups[0].content)
+  assert.deepEqual(ls.map((a) => [a.textContent, a.href]), [
+    ['Apple Maps', 'https://maps.apple.com/?ll=13.745601,100.534127&q=Siam'],
+    ['Google Maps', 'https://maps.example/'],
+    ['OpenStreetMap', 'https://www.openstreetmap.org/?mlat=13.745601&mlon=100.534127#map=18/13.745601/100.534127'],
+  ])
+})
+test('the pin card has the link row above Remove pin, and its Apple link says Dropped pin', () => {
+  fakeDocument(); const ml = fakeMaplibre()
+  const ui = enableInteraction(ml, fakeMap())
+  ui.dropPin({ lng: 100.5, lat: 13.7 }); ml.markers[0].opts.element.click()
+  const body = openPopups(ml)[0].content
+  const kids = body.children.map((c) => c.className)
+  assert.ok(kids.indexOf('blip-card__links') >= 0 && kids.indexOf('blip-card__links') < kids.findIndex((k) => k.includes('--secondary')))
+  assert.equal(linkNamed(body, 'Apple Maps').href, 'https://maps.apple.com/?ll=13.7,100.5&q=Dropped%20pin')
+})
+
+// --- 0.4: card details ---
+const flush = async () => { for (let i = 0; i < 30; i++) await new Promise((r) => setImmediate(r)) }
+const ok = (data) => ({ ok: true, status: 200, json: async () => data })
+const mockFetch = (route) => {
+  const calls = []
+  globalThis.fetch = (url, init = {}) => {
+    calls.push({ url: String(url), init })
+    return new Promise((resolve, reject) => {
+      const abort = () => reject(Object.assign(new Error('aborted'), { name: 'AbortError' }))
+      if (init.signal?.aborted) return abort()
+      init.signal?.addEventListener('abort', abort)
+      Promise.resolve().then(() => route(String(url), init)).then((r) => { if (r !== 'hang') resolve(r) }, reject)
+    })
+  }
+  return calls
+}
+const watArun = { properties: { class: 'place_of_worship', subclass: 'buddhist', 'name:en': 'Wat Arun' }, geometry: { type: 'Point', coordinates: [100.4889, 13.7437] } }
+const osmOnly = (tags) => (url) => (url.includes('overpass') ? ok({ elements: [{ type: 'node', tags: { name: 'Wat Arun', ...tags } }] }) : ok({ query: { geosearch: [] } }))
+const fullRoute = (url) => {
+  if (url.includes('overpass')) return ok({ elements: [{ type: 'way', tags: { 'name:en': 'Wat Arun', opening_hours: 'Mo-Su 08:00-18:00', website: 'https://www.watarun1.com/en', cuisine: 'thai', phone: '+66 2 891 2185', wikipedia: 'en:Wat Arun' } }] })
+  if (url.includes('/page/summary/')) return ok({ type: 'standard', extract: 'Wat Arun is a Buddhist temple.', thumbnail: { source: 'https://upload.wikimedia.org/a.jpg' }, content_urls: { desktop: { page: 'https://en.wikipedia.org/wiki/Wat_Arun' } } })
+  throw new Error(`unexpected ${url}`)
+}
+const texts = (root) => walk(root).map((e) => e.textContent)
+const quietDebug = () => { const logs = []; const d = console.debug; console.debug = (...a) => logs.push(a); return { logs, restore: () => { console.debug = d } } }
+
+test('details are off by default: no fetch at all', async () => {
+  fakeDocument(); const calls = mockFetch(fullRoute); const map = fakeMap(); const ml = fakeMaplibre()
+  enableInteraction(ml, map)
+  map.fire('click', 'poi-general', clickEvent(watArun)); await flush()
+  assert.equal(calls.length, 0)
+  assert.equal(find(ml.popups[0].content, 'blip-card__loading'), undefined)
+})
+test('details: true shows a loading line, then fills photo, summary, hours, cuisine, phone, website and both credits', async () => {
+  fakeDocument(); const calls = mockFetch(fullRoute); const map = fakeMap(); const ml = fakeMaplibre()
+  enableInteraction(ml, map, { details: true })
+  map.fire('click', 'poi-general', clickEvent(watArun))
+  const body = ml.popups[0].content
+  const loading = find(body, 'blip-card__loading')
+  assert.equal(loading.textContent, 'Loading details…'); assert.equal(loading.getAttribute('aria-live'), 'polite')
+  await flush()
+  assert.equal(calls.length, 2, 'Overpass, then the summary named by the wikipedia tag')
+  assert.equal(find(body, 'blip-card__loading'), undefined, 'loading line removed')
+  const img = find(body, 'blip-card__photo')
+  assert.equal(img.tagName, 'IMG'); assert.equal(img.src, 'https://upload.wikimedia.org/a.jpg'); assert.equal(img.alt, ''); assert.equal(img.loading, 'lazy')
+  assert.equal(find(body, 'blip-card__summary').textContent, 'Wat Arun is a Buddhist temple.')
+  const t = texts(body)
+  for (const s of ['Hours', 'Mo-Su 08:00-18:00', 'Cuisine', 'Thai', 'Phone', 'Website', 'www.watarun1.com']) assert.ok(t.includes(s), s)
+  const a = walk(body).filter((e) => e.tagName === 'A')
+  assert.equal(a.find((e) => e.textContent === '+66 2 891 2185').href, 'tel:+6628912185')
+  const site = a.find((e) => e.textContent === 'www.watarun1.com')
+  assert.equal(site.href, 'https://www.watarun1.com/en'); assert.equal(site.target, '_blank'); assert.equal(site.rel, 'noopener')
+  const credits = find(body, 'blip-card__credits')
+  const ca = walk(credits).filter((e) => e.tagName === 'A')
+  assert.deepEqual(ca.map((e) => [e.textContent, e.href]), [
+    ['Summary & photo: Wikipedia (CC BY-SA)', 'https://en.wikipedia.org/wiki/Wat_Arun'],
+    ['Details: © OpenStreetMap contributors', 'https://www.openstreetmap.org/copyright'],
+  ])
+  assert.equal(body.children.at(-1), credits, 'credits at the bottom')
+})
+test('credits only for the sources shown: OSM rows only, or Wikipedia summary only', async () => {
+  fakeDocument(); mockFetch(osmOnly({ opening_hours: '24/7' })); let map = fakeMap(); let ml = fakeMaplibre()
+  enableInteraction(ml, map, { details: true })
+  map.fire('click', 'poi-general', clickEvent(watArun)); await flush()
+  let ca = walk(find(ml.popups[0].content, 'blip-card__credits')).filter((e) => e.tagName === 'A').map((e) => e.textContent)
+  assert.deepEqual(ca, ['Details: © OpenStreetMap contributors'])
+  map = fakeMap(); ml = fakeMaplibre()
+  enableInteraction(ml, map, { details: async () => ({ summary: { text: 'Hi.', source: 'Wikipedia', href: 'https://en.wikipedia.org/wiki/X' } }) })
+  map.fire('click', 'poi-general', clickEvent(watArun)); await flush()
+  ca = walk(find(ml.popups[0].content, 'blip-card__credits')).filter((e) => e.tagName === 'A').map((e) => e.textContent)
+  assert.deepEqual(ca, ['Summary: Wikipedia (CC BY-SA)'])
+})
+test('a name mismatch finds nothing: loading line removed, card as before, no credits', async () => {
+  fakeDocument(); mockFetch((url) => (url.includes('overpass') ? ok({ elements: [{ tags: { name: 'Wat Pho', opening_hours: '24/7' } }] }) : ok({ query: { geosearch: [{ title: 'Wat Pho' }] } })))
+  const map = fakeMap(); const ml = fakeMaplibre()
+  enableInteraction(ml, map, { details: true })
+  map.fire('click', 'poi-general', clickEvent(watArun)); await flush()
+  const body = ml.popups[0].content
+  assert.equal(find(body, 'blip-card__loading'), undefined)
+  assert.equal(find(body, 'blip-card__credits'), undefined)
+  assert.ok(!texts(body).includes('24/7'))
+})
+test('closing the card aborts its requests and nothing is written into it afterwards', async () => {
+  fakeDocument(); let release
+  const calls = mockFetch((url) => new Promise((r) => { release = () => r(fullRoute(url)) }))
+  const map = fakeMap(); const ml = fakeMaplibre()
+  const ui = enableInteraction(ml, map, { details: true })
+  map.fire('click', 'poi-general', clickEvent(watArun)); await flush()
+  const body = ml.popups[0].content
+  const before = JSON.stringify(texts(body))
+  ui.close()
+  assert.equal(calls[0].init.signal.aborted, true)
+  release(); await flush()
+  assert.equal(JSON.stringify(texts(body)), before, 'closed card untouched')
+  assert.equal(calls.length, 1, 'no Wikipedia request after the close')
+})
+test('opening another card aborts the first card\'s requests', async () => {
+  fakeDocument(); const calls = mockFetch(() => 'hang'); const map = fakeMap(); const ml = fakeMaplibre()
+  const ui = enableInteraction(ml, map, { details: true })
+  map.fire('click', 'poi-general', clickEvent(watArun)); await flush()
+  map.fire('click', 'poi-transit', clickEvent(siam)); await flush()
+  assert.equal(calls[0].init.signal.aborted, true)
+  assert.equal(calls.filter((c) => c.url.includes('overpass') && !c.init.signal.aborted).length, 1, 'one Overpass request in flight')
+  ui.destroy()
+})
+test('timeoutMs aborts a slow request; the card loses its loading line', async () => {
+  fakeDocument(); const dbg = quietDebug()
+  try {
+    const calls = mockFetch(() => 'hang'); const map = fakeMap(); const ml = fakeMaplibre()
+    enableInteraction(ml, map, { details: { timeoutMs: 20 } })
+    map.fire('click', 'poi-general', clickEvent(watArun))
+    await new Promise((r) => setTimeout(r, 120)); await flush()
+    assert.ok(calls.length >= 1 && calls.every((c) => c.init.signal.aborted))
+    assert.equal(find(ml.popups[0].content, 'blip-card__loading'), undefined)
+    assert.ok(dbg.logs.length <= 1)
+  } finally { dbg.restore() }
+})
+test('results are cached per place, negative ones too: a second open makes no new fetch', async () => {
+  fakeDocument(); const calls = mockFetch(fullRoute); const map = fakeMap(); const ml = fakeMaplibre()
+  enableInteraction(ml, map, { details: true })
+  map.fire('click', 'poi-general', clickEvent(watArun)); await flush()
+  const n = calls.length
+  map.fire('click', 'poi-general', clickEvent(watArun)); await flush()
+  assert.equal(calls.length, n)
+  assert.equal(find(openPopups(ml)[0].content, 'blip-card__summary').textContent, 'Wat Arun is a Buddhist temple.')
+  const nothing = { ...cafe, properties: { ...cafe.properties, 'name:latin': 'Nowhere Cafe' } }
+  const calls2 = mockFetch((url) => (url.includes('overpass') ? ok({ elements: [] }) : ok({ query: { geosearch: [] } })))
+  map.fire('click', 'poi-general', clickEvent(nothing)); await flush()
+  const m = calls2.length
+  assert.ok(m > 0)
+  map.fire('click', 'poi-general', clickEvent(nothing)); await flush()
+  assert.equal(calls2.length, m, 'negative cached')
+  assert.equal(find(openPopups(ml)[0].content, 'blip-card__loading'), undefined)
+})
+test('a rejected fetch leaves the card as it was, minus the loading line, with at most one console.debug', async () => {
+  fakeDocument(); const dbg = quietDebug()
+  try {
+    mockFetch(() => { throw new TypeError('Failed to fetch') }); const map = fakeMap(); const ml = fakeMaplibre()
+    enableInteraction(ml, map, { details: true })
+    map.fire('click', 'poi-general', clickEvent(watArun))
+    const body = ml.popups[0].content
+    const kidsBefore = body.children.filter((c) => !c.className.includes('blip-card__details')).map((c) => c.className)
+    await flush()
+    assert.equal(find(body, 'blip-card__loading'), undefined)
+    assert.deepEqual(body.children.filter((c) => !c.className.includes('blip-card__details')).map((c) => c.className), kidsBefore)
+    assert.equal(find(body, 'blip-card__details').children.length, 0)
+    assert.ok(dbg.logs.length <= 1, `${dbg.logs.length} debug lines`)
+  } finally { dbg.restore() }
+})
+test('custom details function: called with (info, signal); its result goes through the same safe renderer', async () => {
+  fakeDocument(); const calls = mockFetch(fullRoute); const map = fakeMap(); const ml = fakeMaplibre(); const seen = []
+  enableInteraction(ml, map, { details: async (info, signal) => {
+    seen.push([info, signal])
+    return { photo: { src: 'https://evil.test/x.jpg', alt: '', credit: 'x', href: 'https://evil.test' }, website: 'javascript:alert(1)', phone: '<b>1</b>', openingHours: '<img src=x onerror=alert(1)>' }
+  } })
+  map.fire('click', 'poi-general', clickEvent(watArun)); await flush()
+  assert.equal(calls.length, 0, 'no built-in requests')
+  assert.deepEqual(seen[0][0], { name: 'Wat Arun', lng: 100.4889, lat: 13.7437 })
+  assert.ok(seen[0][1] instanceof AbortSignal)
+  const body = ml.popups[0].content
+  assert.equal(find(body, 'blip-card__photo'), undefined, 'non-wikimedia photo rejected')
+  assert.ok(!walk(body).some((e) => e.tagName === 'A' && /^javascript:/i.test(e.href)), 'javascript: website rejected')
+  assert.ok(texts(body).includes('<img src=x onerror=alert(1)>'), 'hours as text')
+  assert.ok(!walk(body).some((e) => e.tagName === 'B'))
+})
+test('custom details function errors are handled like network errors', async () => {
+  fakeDocument(); const dbg = quietDebug()
+  try {
+    const map = fakeMap(); const ml = fakeMaplibre()
+    enableInteraction(ml, map, { details: async () => { throw new Error('boom') } })
+    map.fire('click', 'poi-general', clickEvent(watArun)); await flush()
+    assert.equal(find(ml.popups[0].content, 'blip-card__loading'), undefined)
+    assert.ok(dbg.logs.length <= 1)
+  } finally { dbg.restore() }
+})
+test('the pin card gets the link row but never fetches details', async () => {
+  fakeDocument(); const calls = mockFetch(fullRoute); const ml = fakeMaplibre(); const map = fakeMap()
+  const ui = enableInteraction(ml, map, { details: true })
+  ctx(map)(rightClick({ lng: 100.5, lat: 13.7 })); await flush()
+  ui.dropPin({ lng: 1, lat: 2 }); ml.markers[1].opts.element.click(); await flush()
+  assert.equal(calls.length, 0)
+  assert.ok(find(openPopups(ml)[0].content, 'blip-card__links'))
+  assert.equal(find(openPopups(ml)[0].content, 'blip-card__loading'), undefined)
+})
+test('an invalid details option throws at enable time', () => {
+  fakeDocument()
+  assert.throws(() => enableInteraction(fakeMaplibre(), fakeMap(), { details: 'yes' }), /details/)
+})
+test('destroy() aborts an in-flight details request', async () => {
+  fakeDocument(); const calls = mockFetch(() => 'hang'); const map = fakeMap(); const ml = fakeMaplibre()
+  const ui = enableInteraction(ml, map, { details: true })
+  map.fire('click', 'poi-general', clickEvent(watArun)); await flush()
+  ui.destroy()
+  assert.ok(calls[0].init.signal.aborted)
 })
