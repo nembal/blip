@@ -1,0 +1,75 @@
+[
+  {
+    "layer": "transportation",
+    "geometryType": "LineString",
+    "properties": {
+      "subclass": "subway",
+      "brunnel": "tunnel",
+      "class": "transit",
+      "layer": -3
+    }
+  },
+  {
+    "layer": "transportation",
+    "geometryType": "LineString",
+    "properties": {
+      "subclass": "subway",
+      "brunnel": "tunnel",
+      "class": "transit",
+      "layer": -2
+    }
+  },
+  {
+    "layer": "transportation",
+    "geometryType": "LineString",
+    "properties": {
+      "subclass": "subway",
+      "brunnel": "bridge",
+      "class": "transit",
+      "layer": 1,
+      "service": "crossover"
+    }
+  },
+  {
+    "layer": "transportation",
+    "geometryType": "LineString",
+    "properties": {
+      "subclass": "subway",
+      "brunnel": "bridge",
+      "class": "transit",
+      "layer": 2
+    }
+  },
+  {
+    "layer": "transportation",
+    "geometryType": "LineString",
+    "properties": {
+      "subclass": "subway",
+      "brunnel": "bridge",
+      "class": "transit",
+      "layer": 2,
+      "service": "crossover"
+    }
+  },
+  {
+    "layer": "transportation",
+    "geometryType": "LineString",
+    "properties": {
+      "subclass": "subway",
+      "brunnel": "bridge",
+      "class": "transit",
+      "layer": 3
+    }
+  },
+  {
+    "layer": "transportation",
+    "geometryType": "LineString",
+    "properties": {
+      "subclass": "subway",
+      "brunnel": "bridge",
+      "class": "transit",
+      "layer": 3,
+      "service": "crossover"
+    }
+  }
+]
