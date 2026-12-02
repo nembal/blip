@@ -1,14 +1,47 @@
 {
   "name": "blip-map-style",
-  "version": "0.1.0",
-  "description": "A game-map skin for MapLibre: flat teal water, pale roads, blocky buildings, big outlined labels. Day and night.",
+  "version": "0.2.0",
+  "description": "An open-world game-map look for MapLibre: flat saturated water, pale roads, blocky buildings, big outlined labels, badge icons. Day and night.",
+  "keywords": [
+    "maplibre",
+    "maplibre-gl",
+    "map-style",
+    "vector-tiles",
+    "openmaptiles",
+    "openfreemap",
+    "game-map",
+    "map-icons"
+  ],
+  "homepage": "https://nembal.github.io/blip/",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/nembal/blip.git"
+  },
+  "bugs": "https://github.com/nembal/blip/issues",
+  "author": "Balazs Nemethi",
   "type": "module",
   "license": "MIT",
+  "files": [
+    "src",
+    "dist",
+    "LICENSE",
+    "NOTICE.md",
+    "README.md"
+  ],
   "scripts": {
     "test": "node --test test/",
     "build": "node build.mjs && node icons/build.mjs",
     "validate": "gl-style-validate dist/blip-day.json && gl-style-validate dist/blip-night.json",
-    "demo": "npx serve -l tcp://0.0.0.0:4173 ."
+    "demo": "npx serve -l tcp://0.0.0.0:4173 .",
+    "shots": "node scripts/shots.mjs"
+  },
+  "peerDependencies": {
+    "maplibre-gl": ">=5"
+  },
+  "peerDependenciesMeta": {
+    "maplibre-gl": {
+      "optional": true
+    }
   },
   "devDependencies": {
     "@mapbox/vector-tile": "^3.0.0",
@@ -16,7 +49,7 @@
     "@phosphor-icons/core": "^2.1.1",
     "maplibre-gl": "^6.20.0",
     "pbf": "^5.2.1",
-    "sharp": "^0.35.6"
+    "sharp": "0.35.6"
   },
   "exports": {
     ".": "./src/index.mjs",

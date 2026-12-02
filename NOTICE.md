@@ -1,5 +1,20 @@
 # Third-party notices
 
+Blip's own code, styles and palettes are released under the MIT License (see
+`LICENSE`). The badge frame artwork (the rounded, outlined tile behind every
+icon) is Blip's own and is dedicated to the public domain under CC0 1.0
+(https://creativecommons.org/publicdomain/zero/1.0/). Everything below is
+third-party work that Blip ships or depends on, with its own licence.
+
+| Part | Where | Source | Licence |
+|------|-------|--------|---------|
+| Icon glyphs | `dist/icons/`, `dist/sprites/` | Phosphor Icons | MIT |
+| Label font | `dist/fonts/`, `fonts/` | Nunito | SIL OFL 1.1 |
+| Map data (not shipped) | vector tiles at runtime | OpenStreetMap contributors | ODbL 1.0 |
+| Tile schema (not shipped) | layer and field names the style reads | OpenMapTiles | CC-BY 4.0 |
+| Default tile host (not shipped) | `tiles.openfreemap.org` | OpenFreeMap | free service, see openfreemap.org |
+| Renderer (not shipped) | peer dependency, demo loads it from a CDN | MapLibre GL JS | BSD-3-Clause |
+
 ## Phosphor Icons
 
 The badge glyphs in `dist/icons/` and `dist/sprites/` are drawn from Phosphor Icons
@@ -40,3 +55,36 @@ full licence is in `fonts/OFL.txt` and `dist/fonts/OFL.txt`.
 ```
 Copyright 2014 The Nunito Project Authors (https://github.com/googlefonts/nunito)
 ```
+
+## Map data and tiles
+
+Blip is a style: it ships no map data. By default it reads vector tiles from
+OpenFreeMap (https://openfreemap.org), which are built from OpenStreetMap data
+in the OpenMapTiles schema. Every style Blip generates carries the attribution
+these require, and MapLibre shows it in the map corner:
+
+> OpenFreeMap © OpenMapTiles Data from OpenStreetMap
+
+- **OpenStreetMap** data is © OpenStreetMap contributors, available under the
+  Open Database License (ODbL) 1.0: https://www.openstreetmap.org/copyright
+- **OpenMapTiles** schema and styles are © OpenMapTiles, CC-BY 4.0:
+  https://www.openmaptiles.org/ and https://github.com/openmaptiles/openmaptiles
+- **OpenFreeMap** is a free, public tile host by Zsolt Ero, with no SLA:
+  https://openfreemap.org. If you point Blip at other tiles (the `tiles`
+  option), keep the attribution your provider asks for.
+
+Do not remove the attribution control from a map that uses these tiles.
+
+## MapLibre GL JS
+
+Blip is made for MapLibre GL JS (https://maplibre.org), a peer dependency you
+install yourself. The demo loads it from unpkg. MapLibre GL JS is
+Copyright (c) 2023 MapLibre contributors, under the BSD 3-Clause License:
+https://github.com/maplibre/maplibre-gl-js/blob/main/LICENSE.txt
+
+## Build tools (not shipped)
+
+The sprite sheets are rendered with sharp (Apache-2.0); the glyph PBFs were cut
+with fonttools (MIT) and `build_pbf_glyphs` (BSD-3-Clause); styles are checked
+with `@maplibre/maplibre-gl-style-spec` (ISC). None of them is part of the
+published files.

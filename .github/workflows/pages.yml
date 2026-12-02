@@ -1,0 +1,35 @@
+# Publishes the repository root to GitHub Pages on every push to main.
+# No build step: dist/ is committed, so the styles, sprites, glyphs and the demo
+# are served as they are, e.g. https://nembal.github.io/blip/dist/blip-day.json
+name: Pages
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/configure-pages@v5
+      # Pages runs Jekyll by default, which skips some files; serve the files as-is.
+      - run: touch .nojekyll
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: .
+      - id: deployment
+        uses: actions/deploy-pages@v4

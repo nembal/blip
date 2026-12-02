@@ -3,22 +3,70 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Blip</title>
-<link rel="stylesheet" href="../node_modules/maplibre-gl/dist/maplibre-gl.css">
+<title>Blip — game-map style kit for MapLibre</title>
+<meta name="description" content="Blip: an open-world game-map look for MapLibre. Day and night styles, badge icons, highlights and a live player marker.">
+<!-- MapLibre is pinned on a CDN so this page runs on GitHub Pages without node_modules. -->
+<link rel="stylesheet" href="https://unpkg.com/maplibre-gl@6.20.0/dist/maplibre-gl.css">
 <link rel="stylesheet" href="../src/player-marker.css">
 <style>
+  :root { --panel: #2a1830; --panel-2: #6d3f73; --ink: #ffffff; --soft: #e7d6ea; }
+  * { box-sizing: border-box; }
   html, body, #map { height: 100%; margin: 0; }
-  body { font: 14px/1.3 system-ui, sans-serif; background: #aab4bb; }
+  body { font: 14px/1.3 system-ui, sans-serif; background: #aab4bb; color: var(--ink); }
+  button, select { font: inherit; }
+  .panel { position: absolute; left: 12px; top: 12px; display: flex; flex-wrap: wrap; align-items: center; gap: 6px;
+           max-width: calc(100% - 80px); padding: 6px; border-radius: 18px; background: var(--panel); }
+  .panel strong { padding: 0 8px; font-weight: 900; letter-spacing: 0.04em; }
+  .panel select, .panel button { border: 0; border-radius: 999px; padding: 6px 12px; color: var(--ink);
+                                 background: var(--panel-2); cursor: pointer; font-weight: 600; }
+  .panel button[aria-pressed="true"] { background: #fff; color: var(--panel); }
   .bar { position: absolute; right: 16px; bottom: 28px; display: flex; gap: 4px; padding: 4px;
-         border-radius: 999px; background: #6d3f73; }
-  .bar button { border: 0; border-radius: 999px; padding: 8px 16px; font: inherit; font-weight: 600;
+         border-radius: 999px; background: var(--panel-2); }
+  .bar button { border: 0; border-radius: 999px; padding: 8px 16px; font-weight: 600;
                 color: #fff; background: transparent; cursor: pointer; }
+  .bar button[aria-pressed="true"] { background: #fff; color: var(--panel); }
   .locate { position: absolute; right: 16px; bottom: 92px; }
-  .bar button[aria-pressed="true"] { background: #fff; color: #2a1830; }
+  /* The attribution wraps to two lines on phones: keep the controls above it. */
+  @media (max-width: 600px) { .bar { bottom: 56px; } .locate { bottom: 120px; } }
+  body.no-ui .panel, body.no-ui .bar, body.no-ui .locate, body.no-ui .maplibregl-ctrl-top-right { display: none; }
+  dialog { width: min(760px, calc(100% - 32px)); max-height: calc(100% - 48px); border: 0; border-radius: 18px;
+           padding: 0; background: var(--panel); color: var(--ink); }
+  dialog::backdrop { background: rgba(20, 12, 24, 0.55); }
+  dialog header { position: sticky; top: 0; display: flex; justify-content: space-between; align-items: center;
+                  padding: 14px 18px; background: var(--panel); }
+  dialog header h2 { margin: 0; font-size: 18px; }
+  dialog header button { border: 0; border-radius: 999px; padding: 6px 12px; background: var(--panel-2); color: #fff; cursor: pointer; }
+  .gallery { padding: 0 18px 18px; }
+  .gallery h3 { margin: 16px 0 8px; font-size: 13px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--soft); }
+  .gallery ul { display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 8px; margin: 0; padding: 0; list-style: none; }
+  .gallery li { display: flex; flex-direction: column; align-items: center; gap: 4px; font-size: 12px; text-align: center; word-break: break-word; }
+  .gallery img { width: 40px; height: 40px; }
+  .gallery p { margin: 12px 0 0; color: var(--soft); }
+  .gallery code { color: #fff; }
 </style>
 </head>
 <body>
 <div id="map"></div>
+
+<div class="panel" role="toolbar" aria-label="Map options">
+  <strong>BLIP</strong>
+  <select id="city" aria-label="Jump to a city">
+    <option value="">City…</option>
+    <option value="100.523,13.744,14">Bangkok</option>
+    <option value="-80.1918,25.7743,14">Miami</option>
+    <option value="19.0465,47.4979,14">Budapest</option>
+    <option value="139.7671,35.6812,14">Tokyo</option>
+    <option value="13.6493,47.5622,15">Hallstatt</option>
+  </select>
+  <select id="pois" aria-label="POI badges">
+    <option value="none">POIs: none</option>
+    <option value="transit">POIs: transit</option>
+    <option value="all">POIs: all</option>
+  </select>
+  <button id="three-d" aria-pressed="false">3D</button>
+  <button id="icons-open">Icons</button>
+</div>
+
 <button class="blip-locate locate" aria-label="Locate me" title="Locate me">
   <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="5"/><path d="M12 1v5M12 18v5M1 12h5M18 12h5"/></svg>
 </button>
@@ -26,39 +74,80 @@
   <button data-style="day" aria-pressed="true">Day</button>
   <button data-style="night" aria-pressed="false">Night</button>
 </div>
+
+<dialog id="icons" aria-labelledby="icons-title">
+  <header><h2 id="icons-title">Blip badges</h2><button id="icons-close">Close</button></header>
+  <div class="gallery" id="gallery"><p>Loading…</p></div>
+</dialog>
+
 <script type="module">
-  import * as maplibregl from '../node_modules/maplibre-gl/dist/maplibre-gl.mjs'
+  import * as maplibregl from 'https://unpkg.com/maplibre-gl@6.20.0/dist/maplibre-gl.mjs'
   import { createStyle } from '../src/index.mjs'
   import { createPlayerMarker } from '../src/player-marker.mjs'
   import { highlightLayers, firstLabelLayerId } from '../src/overlays.mjs'
-  // ?style=night&c=lng,lat&z=13 lets a link (or a screenshot script) open any view.
-  // ?pois=none|transit|all picks the POI badges (default transit).
-  // ?highlights=1 adds demo/sample-highlights.geojson (a glowing street and a tinted area).
-  // ?3d=1 turns on buildings3d and tilts the camera.
+  import { FAMILIES } from '../icons/families.mjs'
+
+  // Query parameters, so a link (or the screenshot script) can open any view:
+  //   ?style=day|night     palette (default day)
+  //   ?c=lng,lat&z=13      camera (without c the position lives in the URL hash)
+  //   ?pois=none|transit|all  POI badges (default transit)
+  //   ?3d=1&pitch=55       buildings3d and a tilted camera
+  //   ?highlights=1        adds demo/sample-highlights.geojson (a glowing street, a tinted area)
+  //   ?gallery=1           opens the icon gallery
+  //   ?ui=0                hides the controls (clean screenshots)
+  //   ?fakegeo=lng,lat,heading  test-only: fakes geolocation and a compass for the player marker
   const q = new URLSearchParams(location.search)
-  const threeD = q.get('3d') === '1'
-  // Built at runtime with base pointing at the local dist/, so fonts and the sprite come from this repo.
+  const state = {
+    palette: q.get('style') === 'night' ? 'night' : 'day',
+    pois: ['none', 'transit', 'all'].includes(q.get('pois')) ? q.get('pois') : 'transit',
+    threeD: q.get('3d') === '1',
+  }
+  if (q.get('ui') === '0') document.body.classList.add('no-ui')
+
+  // Built at runtime with base pointing at this repo's dist/, so fonts and the
+  // sprite come from the same place as the page (localhost or GitHub Pages).
   const base = new URL('../dist/', location.href).href
-  const styleFor = (name) => createStyle({ palette: name, base, buildings3d: threeD, pois: q.get('pois') || 'transit' })
-  let current = q.get('style') === 'night' ? 'night' : 'day'
+  const styleNow = () => createStyle({ palette: state.palette, base, pois: state.pois, buildings3d: state.threeD })
+
   const center = (q.get('c') || '100.5018,13.7563').split(',').map(Number)
   const map = new maplibregl.Map({
     container: 'map',
-    style: styleFor(current),
-    pitch: threeD ? Number(q.get('pitch') || 55) : 0,
+    style: styleNow(),
+    pitch: state.threeD ? Number(q.get('pitch') || 55) : 0,
     center,
     zoom: Number(q.get('z') || 12.5),
     hash: !q.has('c'),
   })
   map.addControl(new maplibregl.NavigationControl(), 'top-right')
-  const buttons = document.querySelectorAll('.bar button')
-  const sync = () => buttons.forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.style === current)))
-  buttons.forEach((b) => b.addEventListener('click', () => {
-    current = b.dataset.style
-    map.setStyle(styleFor(current), { diff: false }) // full reload so style.load re-fires
+
+  // Any option change rebuilds the style. diff: false forces a full reload so
+  // 'style.load' fires again and the overlays below are re-added.
+  const restyle = () => map.setStyle(styleNow(), { diff: false })
+
+  const dayNight = document.querySelectorAll('.bar button')
+  const threeDButton = document.getElementById('three-d')
+  const poisSelect = document.getElementById('pois')
+  const sync = () => {
+    dayNight.forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.style === state.palette)))
+    threeDButton.setAttribute('aria-pressed', String(state.threeD))
+    poisSelect.value = state.pois
+  }
+  dayNight.forEach((b) => b.addEventListener('click', () => { state.palette = b.dataset.style; restyle(); sync() }))
+  poisSelect.addEventListener('change', () => { state.pois = poisSelect.value; restyle(); sync() })
+  threeDButton.addEventListener('click', () => {
+    state.threeD = !state.threeD
+    restyle()
+    map.easeTo({ pitch: state.threeD ? 55 : 0 })
     sync()
-  }))
+  })
+  document.getElementById('city').addEventListener('change', (e) => {
+    if (!e.target.value) return
+    const [lng, lat, zoom] = e.target.value.split(',').map(Number)
+    map.flyTo({ center: [lng, lat], zoom })
+    e.target.value = ''
+  })
   sync()
+
   // setStyle drops user sources and layers, so add them again on every style.load.
   if (q.get('highlights') === '1') {
     const data = new URL('./sample-highlights.geojson', location.href).href
@@ -67,9 +156,48 @@
       for (const layer of highlightLayers('hl')) map.addLayer(layer, firstLabelLayerId(map.getStyle()))
     })
   }
+
+  // Icon gallery, read from the built index so it always matches the sprite.
+  const dialog = document.getElementById('icons')
+  const gallery = document.getElementById('gallery')
+  let galleryLoaded = false
+  async function openGallery() {
+    dialog.showModal()
+    if (galleryLoaded) return
+    try {
+      const icons = await (await fetch(new URL('icons/index.json', base))).json()
+      // Families in the order icons/families.mjs lists them (food first, alerts last).
+      const families = new Map(Object.keys(FAMILIES).map((f) => [f, icons.filter((i) => i.family === f)]))
+      gallery.replaceChildren()
+      for (const [family, list] of families) {
+        const h = document.createElement('h3')
+        h.textContent = `${family} (${list.length})`
+        const ul = document.createElement('ul')
+        for (const { name } of list) {
+          const li = document.createElement('li')
+          const img = document.createElement('img')
+          img.src = new URL(`icons/${name}.svg`, base).href
+          img.alt = ''
+          li.append(img, name)
+          ul.append(li)
+        }
+        gallery.append(h, ul)
+      }
+      const note = document.createElement('p')
+      note.innerHTML = `${icons.length} badges. Use one on the map with <code>'icon-image': 'name'</code>, or as a file from <code>dist/icons/name.svg</code>. Glyphs: Phosphor Icons (MIT).`
+      gallery.append(note)
+      galleryLoaded = true
+    } catch (err) {
+      gallery.textContent = `Could not load the icon index: ${err.message}`
+    }
+  }
+  document.getElementById('icons-open').addEventListener('click', openGallery)
+  document.getElementById('icons-close').addEventListener('click', () => dialog.close())
+  if (q.get('gallery') === '1') openGallery()
+
   // Live player marker. start() runs inside the tap (iOS needs that for the compass).
-  // ?fakegeo=lng,lat,heading is a test-only hook: it stubs navigator.geolocation and
-  // dispatches a deviceorientation event, so a headless browser can show the marker.
+  // ?fakegeo stubs navigator.geolocation and dispatches a deviceorientation event,
+  // so a headless browser can show the marker.
   if (q.has('fakegeo')) {
     const [glng, glat, ghead = 0] = q.get('fakegeo').split(',').map(Number)
     Object.defineProperty(navigator, 'geolocation', { configurable: true, value: {

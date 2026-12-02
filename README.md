@@ -1,0 +1,213 @@
+# Blip
+
+**An open-world game-map look for [MapLibre](https://maplibre.org).** Flat saturated water, pale roads, blocky buildings, big outlined labels and pastel badge icons, in a day and a night palette. Blip is a map style plus a few small helpers: it works with free [OpenFreeMap](https://openfreemap.org) tiles out of the box, needs no API key and no build step, and is MIT licensed.
+
+**[Live demo](https://nembal.github.io/blip/)** · [Icon gallery](https://nembal.github.io/blip/demo/?gallery=1) · [Day style JSON](https://nembal.github.io/blip/dist/blip-day.json) · [Night style JSON](https://nembal.github.io/blip/dist/blip-night.json)
+
+| Day | Night |
+|-----|-------|
+| ![Blip day style over central Bangkok: teal river, pale roads, yellow expressways, white outlined labels and blue transit badges](docs/images/bangkok-day.webp) | ![Blip night style over the same view: deep blue water, navy land, amber expressways and the same badges](docs/images/bangkok-night.webp) |
+
+## Use it
+
+Point any MapLibre map at a Blip style URL:
+
+```js
+import * as maplibregl from 'maplibre-gl'
+const style = 'https://nembal.github.io/blip/dist/blip-day.json' // or blip-night.json
+new maplibregl.Map({ container: 'map', style, center: [100.5018, 13.7563], zoom: 13 })
+```
+
+That is all: the style brings its own tiles (OpenFreeMap), fonts and icon sprite.
+
+<details>
+<summary>A complete HTML page, no install</summary>
+
+```html
+<!doctype html>
+<link rel="stylesheet" href="https://unpkg.com/maplibre-gl@6.20.0/dist/maplibre-gl.css">
+<div id="map" style="position:fixed; inset:0"></div>
+<script type="module">
+  import * as maplibregl from 'https://unpkg.com/maplibre-gl@6.20.0/dist/maplibre-gl.mjs'
+  new maplibregl.Map({
+    container: 'map',
+    style: 'https://nembal.github.io/blip/dist/blip-night.json',
+    center: [19.0465, 47.4979],
+    zoom: 14,
+  })
+</script>
+```
+
+</details>
+
+### As a package
+
+Blip is not on npm yet. Install it from GitHub, pinned to a tag:
+
+```sh
+npm install github:nembal/blip#v0.2.0 maplibre-gl
+```
+
+```js
+import { createStyle } from 'blip-map-style'
+const map = new maplibregl.Map({ container: 'map', style: createStyle({ palette: 'night', pois: 'all' }) })
+```
+
+The package exports `createStyle`, `palettes` and `PALETTE_KEYS` from the root, plus `blip-map-style/overlays`, `blip-map-style/player-marker`, `blip-map-style/player-marker.css` and every built file under `blip-map-style/dist/*`. MapLibre GL JS (5 or newer) is a peer dependency; Blip never imports it itself.
+
+## `createStyle(options)`
+
+Builds a MapLibre style object (version 8). The two hosted JSON files are `createStyle({ palette: 'day' })` and `createStyle({ palette: 'night' })` with every other option at its default.
+
+| Option | Type | Default | What it does |
+|--------|------|---------|--------------|
+| `palette` | `'day'` \| `'night'` \| palette object | `'day'` | The colours. A palette object must have every key in `PALETTE_KEYS`; see below. |
+| `base` | string (URL) | `'https://nembal.github.io/blip/dist/'` | Where the fonts and sprite live: the style uses `${base}fonts/{fontstack}/{range}.pbf` and `${base}sprites/blip`. A missing trailing slash is added. |
+| `tiles` | string (URL) | `'https://tiles.openfreemap.org/planet'` | TileJSON URL of a vector source in the [OpenMapTiles](https://openmaptiles.org/schema/) schema. |
+| `pois` | `'none'` \| `'transit'` \| `'all'` | `'transit'` | Badge icons from the tiles' `poi` layer. `transit` draws stations, ferry piers and airports; `all` adds food, drink, sights, shops, stays, nature and services. |
+| `buildings3d` | boolean | `false` | Extrude buildings by their height. Tilt the map (`pitch`) to see it. |
+
+Unknown palette names, missing palette keys and unknown `pois` values throw, so mistakes fail loudly.
+
+## Custom palette
+
+A palette is a flat object of colours. Start from one of the built-in ones and change what you like:
+
+```js
+import { createStyle, palettes, PALETTE_KEYS } from 'blip-map-style'
+
+const dusk = { ...palettes.night, water: '#5b3f9c', roadMotorway: '#ff8a5c', transit: '#7dffb3' }
+const style = createStyle({ palette: dusk })
+
+console.log(PALETTE_KEYS) // land, residential, commercial, ..., waterLabel, waterLabelHalo
+```
+
+Every palette has the same keys, and day and night differ only by palette, so a custom one gets every layer. See [`src/palettes.mjs`](src/palettes.mjs) for what each key colours.
+
+## Icons
+
+125 badge icons in 11 families, each family with its own pastel colour. **[Browse them all](https://nembal.github.io/blip/demo/?gallery=1)**.
+
+| Family | Icons | Examples |
+|--------|------:|----------|
+| food | 12 | restaurant, street-food, noodles, burger, seafood |
+| drink | 10 | bar, cocktail, beer, rooftop, karaoke |
+| coffee | 8 | coffee, roastery, bakery, tea, brunch |
+| sight | 13 | temple, landmark, museum, viewpoint, palace |
+| shop | 12 | shop, mall, market, night-market, bookshop |
+| transit | 15 | metro, train, bus, ferry, airport |
+| stay | 7 | hotel, hostel, guesthouse, apartment, resort |
+| nature | 12 | park, beach, forest, mountain, lake |
+| service | 18 | atm, pharmacy, hospital, toilet, wifi |
+| quest | 10 | quest, quest-done, treasure, collectible, secret |
+| alert | 8 | warning, danger, closed, roadworks, flood |
+
+![Blip with all POI badges, a glowing highlighted street and the live player marker, over Bangkok's Chinatown](docs/images/badges-highlights-player.webp)
+
+Use them three ways:
+
+- **In the style.** The sprite is already wired in, so any symbol layer can use `'icon-image': 'coffee'`. That is how `pois` draws them.
+- **As files.** Each badge is a standalone SVG: `https://nembal.github.io/blip/dist/icons/coffee.svg`, handy for DOM markers and legends. `dist/icons/index.json` lists every `{ name, family }`.
+- **As a sprite.** `dist/sprites/blip.png` / `blip.json` and the `@2x` pair, if you build your own style.
+
+**Add an icon:** add a line to [`icons/manifest.json`](icons/manifest.json), naming a family and a [Phosphor](https://phosphoricons.com) glyph (its base name; Blip uses the fill weight), then run `npm run build` and commit `dist/`:
+
+```json
+"ramen": { "family": "food", "glyph": "bowl-steam" }
+```
+
+A new family needs one more line in [`icons/families.mjs`](icons/families.mjs) with its fill colour. To show a new POI class on the map, map the OpenMapTiles class to the icon name in [`src/poi-icons.mjs`](src/poi-icons.mjs).
+
+## Highlights
+
+Glowing streets and tinted areas from your own GeoJSON, drawn under the map labels:
+
+```js
+import { highlightLayers, firstLabelLayerId, HIGHLIGHT_COLORS } from 'blip-map-style/overlays'
+
+map.on('style.load', () => {
+  map.addSource('hl', { type: 'geojson', data: 'my-highlights.geojson' })
+  for (const layer of highlightLayers('hl')) map.addLayer(layer, firstLabelLayerId(map.getStyle()))
+})
+```
+
+Each feature's `properties`:
+
+| Property | Values |
+|----------|--------|
+| `kind` | `'street'` (a line: glow plus a bright core) or `'area'` (a polygon: tint plus a dashed edge) |
+| `color` | `'pink'` (default), `'gold'`, `'mint'`, `'sky'` or `'violet'` (`HIGHLIGHT_COLORS`) |
+| `title` | optional label, along the street or at the centre of the area |
+
+`highlightLayers(sourceId, { idPrefix })` returns six layers with ids `<idPrefix>-area-fill`, `-area-edge`, `-street-glow`, `-street-core`, `-label` and `-area-label` (`idPrefix` defaults to the source id). Add them on `style.load` so they come back after `setStyle`. [`demo/sample-highlights.geojson`](demo/sample-highlights.geojson) is a small example.
+
+## Player marker
+
+A live "you are here" arrow: a bold white arrow on a pulsing ring that turns with the phone's compass, plus an accuracy circle on the map. Without a compass it shows a dot.
+
+```js
+import * as maplibregl from 'maplibre-gl'
+import { createPlayerMarker } from 'blip-map-style/player-marker'
+import 'blip-map-style/player-marker.css' // or a <link> to src/player-marker.css
+
+const player = createPlayerMarker(maplibregl, map, {
+  follow: true, // keep the map centred until the user drags it
+  onError: (reason) => console.warn(reason), // 'insecure' | 'unavailable' | 'denied'
+  onUpdate: ({ lng, lat, accuracy, heading }) => {},
+})
+locateButton.addEventListener('click', async () => {
+  if (await player.start()) player.recenter() // start() must run inside a tap
+})
+```
+
+- `start()` resolves `true` once location is on. Call it from a user tap: iOS only grants compass access inside a gesture.
+- Geolocation needs HTTPS (or `localhost`); on plain HTTP `start()` resolves `false` with `'insecure'`.
+- `stop()` removes the marker and its listeners, `recenter()` turns `follow` back on, `getPosition()` returns the last `{ lng, lat, accuracy, heading }` or `null`.
+- Restyle it with CSS custom properties on `.blip-player`: `--blip-player-fill`, `--blip-player-ink`, `--blip-player-accent`. The `.blip-locate` class gives you the round locate button used in the demo.
+
+## Self-hosting
+
+The hosted URLs follow the `main` branch. For a fixed version, or to serve everything yourself:
+
+- **Pin a version** with a CDN copy of a tag: `createStyle({ base: 'https://cdn.jsdelivr.net/gh/nembal/blip@v0.2.0/dist/' })`.
+- **Serve it yourself:** copy `dist/` to your server and pass its URL as `base`, e.g. `createStyle({ base: '/maps/blip/' })`. `dist/` holds the two styles, `fonts/` (glyph PBFs plus `OFL.txt`), `sprites/` and `icons/`.
+- **Use a static style file:** take `dist/blip-day.json` and change its `glyphs` and `sprite` URLs to your copy.
+- **Other tiles:** pass `tiles` with any TileJSON URL in the OpenMapTiles schema (MapTiler, your own Planetiler build, ...), and keep the attribution your provider requires.
+
+## What is deliberately missing (and known limits)
+
+- **No water depth or shoreline band.** The tiles carry no depth, so water is one flat colour.
+- **Labels are Latin only.** Labels use `name:en`, then `name:latin`; a place with only a non-Latin name gets no label, because the label font (Nunito) has no Thai, CJK or Arabic glyphs and a local-script fallback would draw empty boxes.
+- **POIs without an English or Latin name are hidden**, for the same reason.
+- **Metro and skytrain lines appear from zoom 14.** The OpenMapTiles tiles leave most of them out below that.
+- **The default tile host is free, with no SLA.** OpenFreeMap is a generous public service; for anything critical, host tiles yourself or use a provider with a contract (the `tiles` option).
+- **No sea or road shields, no house numbers, no hillshading.** The look is a calm game map, not a navigation map.
+
+## Contributing
+
+```sh
+npm install
+npm test              # node --test test/
+npm run build         # dist/blip-*.json, dist/icons/*, dist/sprites/*
+npm run validate      # checks both styles against the MapLibre style spec
+npm run demo          # serves the repo on http://localhost:4173 -> open /demo/
+node scripts/shots.mjs  # 40-frame screenshot matrix (needs agent-browser) -> shots/index.html
+```
+
+- `dist/` is committed so the package works from Git and from GitHub Pages without a build. After changing `src/`, `icons/` or the palettes, run `npm run build` and commit `dist/`; a test fails if the committed `dist/` differs from a fresh build (`sharp` is pinned to an exact version so the sprite PNGs rebuild byte-identically).
+- Every colour lives in [`src/palettes.mjs`](src/palettes.mjs) or [`icons/families.mjs`](icons/families.mjs); keep hex values out of the layer code.
+- **Rebuilding the glyphs** is only needed when the font changes, and is not part of `npm run build`. Install the tool with `cargo install build_pbf_glyphs`, put the TTFs in `fonts/`, then run `scripts/build-glyphs.sh`. The Black, Bold and Bold Italic TTFs were instanced from the Nunito variable font with [fonttools](https://github.com/fonttools/fonttools) (`fonttools varLib.instancer`).
+- The demo query string opens any view, e.g. `demo/?style=night&c=139.7671,35.6812&z=15&pois=all&3d=1&highlights=1`; `ui=0` hides the controls.
+
+## Credits and licences
+
+- **Blip** code, styles and palettes: [MIT](LICENSE), © 2026 Balazs Nemethi.
+- **Badge frame** artwork (the tile behind each icon): Blip's own, [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/).
+- **Icon glyphs** inside the badges: [Phosphor Icons](https://phosphoricons.com), MIT.
+- **Label font**: [Nunito](https://github.com/googlefonts/nunito) by The Nunito Project Authors, SIL Open Font License 1.1 (`dist/fonts/OFL.txt`).
+- **Map data**: © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors, ODbL 1.0.
+- **Tile schema**: © [OpenMapTiles](https://www.openmaptiles.org/), CC-BY 4.0.
+- **Tiles**: [OpenFreeMap](https://openfreemap.org).
+- **Renderer**: [MapLibre GL JS](https://maplibre.org), BSD-3-Clause (a peer dependency, not bundled).
+
+Each generated style carries the attribution `OpenFreeMap © OpenMapTiles Data from OpenStreetMap`; keep MapLibre's attribution control visible. Full licence texts and details are in [NOTICE.md](NOTICE.md).
