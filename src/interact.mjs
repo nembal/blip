@@ -5,6 +5,11 @@
 //
 // Card text comes from OpenStreetMap, so it is untrusted: every card is built
 // with DOM calls and textContent, never with HTML strings.
+//
+// Features of GeoJSON sources that carry an id (e.g. highlights added with
+// promoteId: 'id') also get feature-state: `hover` while the mouse is over
+// them and `selected` while their card is open, which highlightLayers draws
+// as a glow.
 import { poiIconFor } from './poi-icons.mjs'
 import { lookupPlaceDetails, detailsSettings, safeHttpUrl, safePhotoUrl, telHref } from './details.mjs'
 
@@ -17,6 +22,9 @@ const wrapLng = (lng) => (lng >= -180 && lng < 180 ? lng : ((((lng + 180) % 360)
 const EDITABLE = 'input, textarea, select, [contenteditable=""], [contenteditable="true"]'
 // Overlays of ours: a press on them is not a press on the map.
 const OVERLAY = '.blip-pin, .maplibregl-popup'
+const ICON_NAME = /^[a-z0-9-]+$/
+// A feature's own `icon` property (a Blip icon name), when it is a safe one.
+const ownIcon = (props) => (typeof props.icon === 'string' && ICON_NAME.test(props.icon) ? props.icon : '')
 
 /** English name, then romanised, then a highlight title; undefined when none. */
 export function featureName(properties = {}) {
@@ -132,6 +140,7 @@ export function enableInteraction(maplibregl, map, options = {}) {
   let tag = null, tagText = null
   let lastClick = null
   let destroyed = false
+  const lit = { hover: null, selected: null } // { source, id } of the feature in each state, or null
   // Names on hover only for a mouse or pen: a touch has no hover, and a tap opens the card.
   const tagsOn = hoverNames && Boolean(globalThis.matchMedia?.('(hover: hover) and (pointer: fine)')?.matches)
 
@@ -155,11 +164,50 @@ export function enableInteraction(maplibregl, map, options = {}) {
   let iconBase = readBase()
   if (options.iconBase === undefined) on('styledata', undefined, () => { iconBase = readBase() })
 
+  // --- feature-state: only for GeoJSON features with an id. Vector-tile POIs
+  // have no stable ids, and a source may be gone after setStyle: both are skipped.
+  const stateTarget = (feature, layer) => {
+    if (feature?.id === undefined || feature.id === null) return null
+    try {
+      const source = feature.source ?? map.getLayer?.(layer)?.source
+      if (typeof source !== 'string' || map.getSource?.(source)?.type !== 'geojson') return null
+      return { source, id: feature.id }
+    } catch { return null }
+  }
+  const sameTarget = (a, b) => a === b || Boolean(a && b && a.source === b.source && a.id === b.id)
+  // MapLibre does not throw for a missing source: it fires an error event. So
+  // every read and write checks the source first.
+  const hasSource = (t) => { try { return Boolean(map.getSource?.(t.source)) } catch { return false } }
+  const write = (t, key, on) => {
+    if (!hasSource(t)) return
+    try { map.setFeatureState?.({ source: t.source, id: t.id }, { [key]: on }) } catch { /* nothing to do */ }
+  }
+  // Is the state still set? It is gone after removeSource/addSource or a diffed setStyle.
+  const stillLit = (t, key) => {
+    if (typeof map.getFeatureState !== 'function') return true
+    if (!hasSource(t)) return false
+    try { return map.getFeatureState({ source: t.source, id: t.id })?.[key] === true } catch { return false }
+  }
+  function setLit(key, target) {
+    const prev = lit[key]
+    if (sameTarget(prev, target) && (!target || stillLit(target, key))) return
+    lit[key] = target
+    if (prev && !sameTarget(prev, target)) write(prev, key, false)
+    if (target) write(target, key, true)
+  }
+
+  // setStyle drops the sources and their states: forget ours, so the same
+  // feature lights up again once the host re-adds its source.
+  on('style.load', undefined, () => { lit.hover = null; lit.selected = null; hovered.clear(); updateHover() })
+
   // --- hover: pointer cursor and name tag, only over features with a name ---
   const hideTag = () => { if (tag) tag.remove() }
   function updateHover() {
-    // The first layer in `layers` wins, as for clicks.
-    const top = layers.map((l) => hovered.get(l)).find(Boolean)
+    // The first layer in `layers` wins, as for clicks. Any highlight with an id
+    // glows; only a named one gets the pointer and the tag.
+    const under = layers.map((l) => hovered.get(l)).filter(Boolean)
+    setLit('hover', under[0]?.target ?? null)
+    const top = under.find((h) => h.name)
     map.getCanvas().style.cursor = top ? 'pointer' : ''
     if (!tagsOn) return
     if (!top || (top.key !== null && top.key === cardAt)) { hideTag(); return }
@@ -194,20 +242,22 @@ export function enableInteraction(maplibregl, map, options = {}) {
     const c = card
     card = null
     cardAt = null
+    setLit('selected', null)
     if (c) c.remove()
   }
 
-  function openCard(lngLat, content, offset, key = null) {
+  function openCard(lngLat, content, offset, key = null, target = null) {
     close()
     hideTag()
     const popup = new maplibregl.Popup({ className: 'blip-card', maxWidth: '260px', closeButton: true, focusAfterOpen: true, offset, padding: cardPadding })
     let cardEl = null
     popup.on('close', () => {
-      if (card === popup) { card = null; cardAt = null; abortDetails() }
+      if (card === popup) { card = null; cardAt = null; abortDetails(); setLit('selected', null) }
       restoreFocus(cardEl)
     })
     card = popup
     cardAt = key
+    setLit('selected', target)
     popup.setLngLat(lngLat).setDOMContent(content).addTo(map)
     cardEl = popup.getElement?.() ?? null
     keepInView(cardEl)
@@ -255,7 +305,7 @@ export function enableInteraction(maplibregl, map, options = {}) {
     return row.children.length > 1 ? row : null
   }
 
-  const cardBody = ({ icon, title, kind, info, slot }) => {
+  const cardBody = ({ icon, title, kind, note, info, slot }) => {
     const body = el('div', 'blip-card__body')
     const head = el('div', 'blip-card__head')
     if (icon) {
@@ -271,6 +321,7 @@ export function enableInteraction(maplibregl, map, options = {}) {
     if (kind) text.append(el('p', 'blip-card__kind', kind))
     head.append(text)
     body.append(head)
+    if (note) body.append(el('p', 'blip-card__note', note))
     if (slot) body.append(slot)
     const row = linkRow(info)
     if (row) body.append(row)
@@ -410,8 +461,10 @@ export function enableInteraction(maplibregl, map, options = {}) {
     if (!name) return
     lastClick = e.originalEvent ?? null
     const { lng, lat, key, point } = featureAt(feature, e)
-    const iconName = poiIconFor(props)
+    // A feature's own icon (e.g. a highlight's 'stupa') wins over the POI class.
+    const iconName = ownIcon(props) || poiIconFor(props)
     const base = iconName ? iconBase : ''
+    const note = typeof props.note === 'string' ? props.note.trim() : ''
     const info = { name, category: categoryLabel(props), icon: iconName || undefined, lng, lat, layer, properties: props }
     // Details only for badges (points): a highlight's title is the integrator's, not a place name.
     const slot = detailsMode && point ? el('div', 'blip-card__details') : null
@@ -419,10 +472,11 @@ export function enableInteraction(maplibregl, map, options = {}) {
       icon: base ? `${base}${iconName}.svg` : '',
       title: name,
       kind: info.category,
+      note,
       info: { name, lng: wrapLng(lng), lat },
       slot,
     })
-    const popup = openCard([lng, lat], body, 18, key)
+    const popup = openCard([lng, lat], body, 18, key, stateTarget(feature, layer))
     if (slot) loadDetails(popup, body, slot, { name, lng: wrapLng(lng), lat })
     if (onSelect) onSelect(info)
   }
@@ -430,11 +484,12 @@ export function enableInteraction(maplibregl, map, options = {}) {
   for (const layer of layers) {
     on('mousemove', layer, (e) => {
       const feature = e.features?.[0]
-      const name = feature && featureName(feature.properties ?? {})
-      if (!name) hovered.delete(layer)
+      const name = (feature && featureName(feature.properties ?? {})) || null
+      const target = feature ? stateTarget(feature, layer) : null
+      if (!name && !target) hovered.delete(layer)
       else {
         const { lng, lat, point, key } = featureAt(feature, e)
-        hovered.set(layer, { name, lngLat: [lng, lat], point, key })
+        hovered.set(layer, { name, lngLat: [lng, lat], point, key, target })
       }
       updateHover()
     })
@@ -514,6 +569,7 @@ export function enableInteraction(maplibregl, map, options = {}) {
     close()
     clearPins()
     hovered.clear()
+    setLit('hover', null)
     if (tag) { tag.remove(); tag = null }
     map.getCanvas().style.cursor = ''
   }

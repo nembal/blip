@@ -424,6 +424,10 @@
     "family": "food"
   },
   {
+    "name": "stupa",
+    "family": "sight"
+  },
+  {
     "name": "sunset",
     "family": "nature"
   },

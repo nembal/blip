@@ -47,7 +47,7 @@ That is all: the style brings its own tiles (OpenFreeMap), fonts and icon sprite
 Blip is not on npm yet. Install it from GitHub, pinned to a tag:
 
 ```sh
-npm install github:nembal/blip#v0.4.1 maplibre-gl
+npm install github:nembal/blip#v0.5.0 maplibre-gl
 ```
 
 ```js
@@ -55,7 +55,7 @@ import { createStyle } from 'blip-map-style'
 const map = new maplibregl.Map({ container: 'map', style: createStyle({ palette: 'night', pois: 'all' }) })
 ```
 
-The package exports `createStyle`, `palettes` and `PALETTE_KEYS` from the root, plus `blip-map-style/overlays`, `blip-map-style/player-marker`, `blip-map-style/player-marker.css`, `blip-map-style/interact`, `blip-map-style/interact.css`, `blip-map-style/details` and every built file under `blip-map-style/dist/*`. MapLibre GL JS (5 or newer) is a peer dependency; Blip never imports it at runtime. TypeScript declarations ship beside each module (`src/*.d.ts`, wired through the `types` export conditions); `createStyle()` returns maplibre-gl's `StyleSpecification`, so it passes to `new Map({ style })` and `setStyle()` without a cast.
+The package exports `createStyle`, `palettes` and `PALETTE_KEYS` from the root, plus `blip-map-style/overlays`, `blip-map-style/player-marker`, `blip-map-style/player-marker.css`, `blip-map-style/interact`, `blip-map-style/interact.css`, `blip-map-style/details`, `blip-map-style/sketch` and every built file under `blip-map-style/dist/*`. MapLibre GL JS (5 or newer) is a peer dependency; Blip never imports it at runtime. TypeScript declarations ship beside each module (`src/*.d.ts`, wired through the `types` export conditions); `createStyle()` returns maplibre-gl's `StyleSpecification`, so it passes to `new Map({ style })` and `setStyle()` without a cast.
 
 ## `createStyle(options)`
 
@@ -90,14 +90,14 @@ Every palette has the same keys, and day and night differ only by palette, so a 
 
 ## Icons
 
-125 badge icons in 11 families, each family with its own pastel colour. **[Browse them all](https://nembal.github.io/blip/demo/?gallery=1)**.
+126 badge icons in 11 families, each family with its own pastel colour. **[Browse them all](https://nembal.github.io/blip/demo/?gallery=1)**.
 
 | Family | Icons | Examples |
 |--------|------:|----------|
 | food | 12 | restaurant, street-food, noodles, burger, seafood |
 | drink | 10 | bar, cocktail, beer, rooftop, karaoke |
 | coffee | 8 | coffee, roastery, bakery, tea, brunch |
-| sight | 13 | temple, landmark, museum, viewpoint, palace |
+| sight | 14 | temple, stupa, landmark, museum, viewpoint, palace |
 | shop | 12 | shop, mall, market, night-market, bookshop |
 | transit | 15 | metro, train, bus, ferry, airport |
 | stay | 7 | hotel, hostel, guesthouse, apartment, resort |
@@ -120,6 +120,12 @@ Use them three ways:
 "ramen": { "family": "food", "glyph": "bowl-steam" }
 ```
 
+**A glyph Phosphor does not have** (the `stupa` is one): draw it as an SVG in [`icons/glyphs/`](icons/glyphs/) and point the entry at it with `"svg"` instead of `"glyph"`. Draw it on Phosphor's 256 × 256 grid (`viewBox="0 0 256 256"`), as solid filled shapes in `currentColor` with no strokes, styles, scripts or links, at the weight of Phosphor's fill set, so the badge treats it like any other glyph. A test checks each one. Custom glyphs are Blip's own work, under its MIT licence.
+
+```json
+"stupa": { "family": "sight", "svg": "glyphs/stupa.svg" }
+```
+
 A new family needs one more line in [`icons/families.mjs`](icons/families.mjs) with its fill colour. To show a new POI class on the map, map the OpenMapTiles class to the icon name in [`src/poi-icons.mjs`](src/poi-icons.mjs).
 
 ## Highlights
@@ -130,7 +136,8 @@ Glowing streets and tinted areas from your own GeoJSON. Inserted before `firstLa
 import { highlightLayers, firstLabelLayerId, HIGHLIGHT_COLORS } from 'blip-map-style/overlays'
 
 map.on('style.load', () => {
-  map.addSource('hl', { type: 'geojson', data: 'my-highlights.geojson' })
+  // promoteId: hover and selected feature-state find each feature by properties.id
+  map.addSource('hl', { type: 'geojson', data: 'my-highlights.geojson', promoteId: 'id' })
   for (const layer of highlightLayers('hl')) map.addLayer(layer, firstLabelLayerId(map.getStyle()))
 })
 ```
@@ -139,11 +146,49 @@ Each feature's `properties`:
 
 | Property | Values |
 |----------|--------|
-| `kind` | `'street'` (a line: glow plus a bright core) or `'area'` (a polygon: tint plus a dashed edge) |
+| `kind` | `'street'` (a line: glow plus a bright core) or `'area'` (a polygon: tint plus an edge, dashed in the `'clean'` style) |
 | `color` | `'pink'` (default), `'gold'`, `'mint'`, `'sky'` or `'violet'` (`HIGHLIGHT_COLORS`) |
-| `title` | optional label, along the street or at the centre of the area (an empty string draws none) |
+| `title` | optional label, along the street or at the centre of the area (an empty string draws none); also the hover tag and card title |
+| `id` | a unique id, for the hover and selected glow (with `promoteId: 'id'`) |
+| `note` | optional text for the card [`enableInteraction`](#tap-and-pins) opens, shown as a paragraph |
+| `icon` | optional Blip icon name for the card's badge, e.g. `'stupa'` on a temple (lowercase letters, digits and `-` only) |
 
-`highlightLayers(sourceId, { idPrefix })` returns six layers with ids `<idPrefix>-area-fill`, `-area-edge`, `-street-glow`, `-street-core`, `-label` and `-area-label` (`idPrefix` defaults to the source id). Add them on `style.load` so they come back after `setStyle`. [`demo/sample-highlights.geojson`](demo/sample-highlights.geojson) is a small example.
+`highlightLayers(sourceId, { idPrefix, style, traceSource })` returns seven layers with ids `<idPrefix>-area-fill`, `-area-glow`, `-area-edge`, `-street-glow`, `-street-core`, `-label` and `-area-label` (`idPrefix` defaults to the source id). `style` is `'clean'` (the default: a dashed area edge) or `'sketch'` (see [Hand-drawn outlines](#hand-drawn-outlines), two more layers). Area titles are drawn in the feature's colour on a dark ink halo, so they read on their own tint, day and night; street titles stay white on a colour halo. Add them on `style.load` so they come back after `setStyle`. [`demo/sample-highlights.geojson`](demo/sample-highlights.geojson) is a small example (`demo/?highlights=1`).
+
+**Hover and selected glow.** A highlight lights up while its feature-state has `hover` or `selected` set: the area tint goes from 0.22 to 0.42, its edge from 3 to 5 px, and a soft glow in the feature's colour appears around it (the `-area-glow` layer, under the edge, invisible otherwise); a street's glow doubles in strength and its core widens a little. [`enableInteraction`](#tap-and-pins) sets both states for you when the highlight layers are in its `layers` (hover under the mouse, selected while the feature's card is open), or set them yourself with `map.setFeatureState`. feature-state needs feature ids: add the source with `promoteId: 'id'` (features carry `properties.id`, any string or number) or `generateId: true`. Any highlight with an id glows under the mouse, even one without a `title` (it just gets no tag or card). Without ids nothing breaks; there is just no glow. The state keys `hover` and `selected` on those sources belong to Blip: `enableInteraction` sets and clears them, so do not use them for anything else there. MapLibre does not animate feature-state changes, so the glow switches on at once.
+
+**Upgrading from 0.4.** `-area-glow` is a new layer at index 1 of the list (between `-area-fill` and `-area-edge`): code that picks highlight layers by position needs updating. Area titles changed from white on a colour halo to colour on a dark halo. Buddhist places of worship (`pois: 'all'`) now draw the new `stupa` badge instead of `temple`.
+
+### Hand-drawn outlines
+
+For a sketched, hand-inked look, run the GeoJSON through `sketch()` and use the `'sketch'` style:
+
+```js
+import { sketch } from 'blip-map-style/sketch'
+import { highlightLayers, firstLabelLayerId } from 'blip-map-style/overlays'
+
+const raw = await (await fetch('my-highlights.geojson')).json()
+const data = sketch(raw), retraced = sketch(raw, { pass: 2 }) // optional: a second hand for the trace
+map.on('style.load', () => {
+  map.addSource('hl', { type: 'geojson', data, promoteId: 'id' })
+  map.addSource('hl-pass2', { type: 'geojson', data: retraced })
+  for (const layer of highlightLayers('hl', { style: 'sketch', traceSource: 'hl-pass2' })) map.addLayer(layer, firstLabelLayerId(map.getStyle()))
+})
+```
+
+`sketch(geojson, options)` takes a Feature, a FeatureCollection or a bare Geometry and returns the same shape. Each line and outer polygon ring is densified, pushed sideways by a smooth, slow wobble (a few overlapping waves a few hundred metres long, not noise) and rounded with two rounds of Chaikin smoothing, so outlines look drawn with a confident pen. Rings stay closed, line ends stay put (the wobble fades out towards them), ids and properties are kept, polygon holes and other geometry (points) pass through unchanged, `bbox` members are dropped (they would be stale), and coordinates are rounded to 6 decimals. Longitudes are unwrapped first, so a shape across the antimeridian stays a small shape, and a path gets at most 5000 points before smoothing (the spacing grows to fit). It never changes its input.
+
+| Option | Default | What it does |
+|--------|---------|--------------|
+| `amplitude` | `16` | Largest sideways wobble, in metres. On a ring it is capped at 15 % of the ring's shortest bounding-box side and at a quarter of its mean width (2 × area / perimeter, which does not change with rotation), so a small shrine or a thin diagonal strip stays a tidy, unbroken shape. |
+| `spacing` | `25` | Metres between points before the wobble. |
+| `smoothing` | `2` | Rounds of Chaikin corner cutting (0 to 6); each roughly doubles the points. |
+| `seed` | the feature's `id`, else `properties.id`, else `properties.title` | Seeds the wobble. |
+| `pass` | `1` | `2` (or more) retraces the same line a few metres off, as a second hand would: feed it to the trace layers with `traceSource`. |
+
+**Deterministic.** The same data and seed always draw the same line, so nothing flickers between renders and screenshots stay stable; give two features the same seed and they wobble alike. Run it once, when the data loads, not on every style change. Distances use a local flat-earth approximation, which is fine at city scale.
+
+`style: 'sketch'` draws the area edge as a solid inked line with a second, thinner, translucent stroke 3 px beside it, as if traced twice, and gives the street core a pale second pass 1.5 px off centre. It adds two layers, `<idPrefix>-area-trace` (after `-area-edge`) and `-street-trace` (after `-street-core`): nine in all. They read from `traceSource` (default: the main source); point it at a `sketch(data, { pass: 2 })` source, as above and in the demo, and the second stroke wanders a little on its own, like real ink. The style changes only strokes; the wobble comes from `sketch()`, and either works without the other.
 
 ## Player marker
 
@@ -197,7 +242,7 @@ ui.clearPins(); ui.close(); ui.destroy()
 
 | Option | Type | Default | What it does |
 |--------|------|---------|--------------|
-| `layers` | readonly string[] | `['poi-transit', 'poi-general']` | Layer ids that get a pointer and a card. Missing layers are fine (e.g. `pois: 'none'`): they never fire. Add highlight layers such as `'hl-street-core'` and `'hl-area-fill'` to make highlights tappable; their cards show the feature's `title`. The first listed layer wins when one tap hits two. |
+| `layers` | readonly string[] | `['poi-transit', 'poi-general']` | Layer ids that get a pointer and a card. Missing layers are fine (e.g. `pois: 'none'`): they never fire. Add highlight layers such as `'hl-street-core'` and `'hl-area-fill'` to make highlights tappable; their cards show the feature's `title`, its `note` and its `icon` badge, and they [glow](#highlights) while hovered or while their card is open. The first listed layer wins when one tap hits two. |
 | `hoverNames` | boolean | `true` | With a mouse or pen (`(hover: hover) and (pointer: fine)`), hovering a named feature shows its name in a small tag above it; clicking swaps the tag for the card. Never on touch, where a tap opens the card straight away. The pointer cursor appears only over features with a name. |
 | `pins` | boolean | `true` | Right-click (desktop) and long-press (touch) drop a pin and open its card: coordinates, the "Open in" row and "Remove pin". This works anywhere, on a badge too: a right-click or long-press on a badge drops a pin there rather than opening the badge's card. Tap a pin to reopen its card. Pins live in memory only; `dropPin()` adds one without opening a card. |
 | `links` | array of `'apple'` \| `'google'` \| `'osm'` \| `{ label, href }` | `['apple', 'google', 'osm']` | The card's "Open in" row, in this order. `href` is `({ name?, lng, lat }) => string` (`name` is absent for pins); a link whose URL is not http(s), or whose `href` throws, is left out. `[]` shows no row. An unknown name throws when you call `enableInteraction`. |
@@ -216,6 +261,7 @@ ui.clearPins(); ui.close(); ui.destroy()
   | `google` | Google Maps | with a name `https://www.google.com/maps/search/<name>/@<lat>,<lng>,17z`, without `https://www.google.com/maps/search/?api=1&query=<lat>,<lng>` |
   | `osm` | OpenStreetMap | `https://www.openstreetmap.org/?mlat=<lat>&mlon=<lng>#map=18/<lat>/<lng>` |
   | `{ label, href }` | your label | whatever `href(info)` returns |
+- **Hover and selected state.** For a feature of a GeoJSON source that has an id (`promoteId` or `generateId`), the module sets feature-state `hover: true` while the mouse is over it (named or not) and `selected: true` while its card is open, and clears them on mouse leave, on close, when another card opens and on `destroy()`. `highlightLayers` draws both as a glow. Features without an id and vector-tile POIs are left alone, and a source removed by `setStyle` or `removeSource` is skipped without an error event; when the source comes back, the feature lights up again. It uses the state keys `hover` and `selected` only.
 - **Names** come from `name:en`, then `name:latin`, then `title`; a feature with none of them opens no card. The category is the POI subclass or class (`subway` → "Subway", `place_of_worship` → "Place of worship").
 - **Security.** Names come from OpenStreetMap, so they are untrusted. Every card is built with DOM calls and `textContent`, never HTML strings (MapLibre's `Popup.setHTML` does not sanitize).
 - **Long-press needs maplibre-gl 6.11 or newer**, which fires `contextmenu` for a touch long-press; on older versions only right-click drops pins.
@@ -251,7 +297,7 @@ enableInteraction(maplibregl, map, { details: async ({ name, lng, lat }, signal)
 
 The hosted URLs follow the `main` branch. For a fixed version, or to serve everything yourself:
 
-- **Pin a version** with a CDN copy of a tag: `createStyle({ base: 'https://cdn.jsdelivr.net/gh/nembal/blip@v0.4.1/dist/' })`.
+- **Pin a version** with a CDN copy of a tag: `createStyle({ base: 'https://cdn.jsdelivr.net/gh/nembal/blip@v0.5.0/dist/' })`.
 - **Serve it yourself:** copy `dist/` (at least `fonts/` and `sprites/`) to your server and pass its URL as `base`, e.g. `createStyle({ base: 'https://example.com/maps/blip/' })`. In the browser a path such as `createStyle({ base: '/maps/blip/' })` also works: Blip resolves it against the page, because MapLibre rejects relative sprite URLs. When the style is built on the server (SSR), pass the absolute URL. `dist/` holds the two styles, `fonts/` (glyph PBFs plus the Nunito licence `OFL.txt`), `sprites/` and `icons/` (with `LICENSE.txt`, the Phosphor MIT notice). Copy the licence files along with the glyphs and icons.
 - **Use a static style file:** take `dist/blip-day.json` and change its `glyphs` and `sprite` URLs to your copy.
 - **Other tiles:** pass `tiles` with any TileJSON URL in the OpenMapTiles schema (MapTiler, your own Planetiler build, ...). Blip then drops its OpenFreeMap credit and MapLibre shows the attribution from your provider's TileJSON; if the TileJSON has none, or you need different wording, pass it as `attribution`. Keep the attribution your provider requires.
@@ -285,7 +331,7 @@ node scripts/shots.mjs  # 40-frame screenshot matrix (needs agent-browser) -> sh
 
 - **Blip** code, styles and palettes: [MIT](LICENSE), © 2026 Balazs Nemethi.
 - **Badge frame** artwork (the tile behind each icon): Blip's own, [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/).
-- **Icon glyphs** inside the badges: [Phosphor Icons](https://phosphoricons.com), MIT.
+- **Icon glyphs** inside the badges: [Phosphor Icons](https://phosphoricons.com), MIT; the custom glyphs in `icons/glyphs/` (the `stupa`) are Blip's own, MIT.
 - **Label font**: [Nunito](https://github.com/googlefonts/nunito) by The Nunito Project Authors, SIL Open Font License 1.1 (`dist/fonts/OFL.txt`).
 - **Map data**: © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors, ODbL 1.0.
 - **Tile schema**: © [OpenMapTiles](https://www.openmaptiles.org/), CC-BY 4.0.

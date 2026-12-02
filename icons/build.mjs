@@ -2,12 +2,13 @@
 //   dist/icons/<name>.svg       standalone badges (e.g. DOM markers)
 //   dist/icons/index.json       [{ name, family }] sorted by name
 //   dist/sprites/blip[.png|.json] and blip@2x[.png|.json]  MapLibre sprite sheets
-//   dist/icons/LICENSE.txt      the Phosphor MIT notice (from NOTICE.md) + the CC0 frame line
+//   dist/icons/LICENSE.txt      the Phosphor MIT notice (from NOTICE.md), the custom-glyph line + the CC0 frame line
+// An entry names a Phosphor fill glyph ("glyph") or a hand-made SVG in icons/glyphs/ ("svg").
 // Usage: node icons/build.mjs
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import sharp from 'sharp'
-import { BADGE, badgeSvg, glyphExists, loadGlyph } from './badge.mjs'
+import { BADGE, badgeSvg, entryGlyphExists, loadEntryGlyph } from './badge.mjs'
 import { FAMILIES } from './families.mjs'
 
 const root = new URL('../', import.meta.url)
@@ -15,10 +16,10 @@ const out = (p) => new URL(p, root)
 const manifest = JSON.parse(readFileSync(out('icons/manifest.json'), 'utf8'))
 const names = Object.keys(manifest).sort()
 
-const broken = names.filter((n) => !glyphExists(manifest[n].glyph) || !FAMILIES[manifest[n].family])
+const broken = names.filter((n) => !entryGlyphExists(manifest[n]) || !FAMILIES[manifest[n].family])
 if (broken.length) {
   console.error('Missing glyph file or unknown family for:')
-  for (const n of broken) console.error(`  ${n}: glyph "${manifest[n].glyph}", family "${manifest[n].family}"`)
+  for (const n of broken) console.error(`  ${n}: glyph "${manifest[n].glyph ?? manifest[n].svg}", family "${manifest[n].family}"`)
   process.exit(1)
 }
 
@@ -28,17 +29,20 @@ mkdirSync(out('dist/sprites'), { recursive: true })
 
 const svgs = {}
 for (const n of names) {
-  svgs[n] = badgeSvg({ glyphSvg: loadGlyph(manifest[n].glyph), family: manifest[n].family })
+  svgs[n] = badgeSvg({ glyphSvg: loadEntryGlyph(manifest[n]), family: manifest[n].family })
   writeFileSync(out(`dist/icons/${n}.svg`), svgs[n])
 }
 // The glyph licence travels with the files that contain the glyphs. NOTICE.md
 // holds the one copy of the text: take the fenced block under "## Phosphor Icons".
+const custom = names.filter((n) => 'svg' in manifest[n])
 const notice = readFileSync(out('NOTICE.md'), 'utf8')
 const phosphor = notice.split('## Phosphor Icons')[1]?.match(/```\n([\s\S]*?)```/)?.[1]
 if (!phosphor?.includes('Phosphor Icons')) { console.error('NOTICE.md: Phosphor MIT text not found'); process.exit(1) }
 writeFileSync(out('dist/icons/LICENSE.txt'),
-  'The icon glyphs in these badges (dist/icons/ and dist/sprites/) are from Phosphor Icons\n' +
+  'Most icon glyphs in these badges (dist/icons/ and dist/sprites/) are from Phosphor Icons\n' +
   '(https://phosphoricons.com), used under the MIT License:\n\n' + phosphor + '\n' +
+  `The custom glyphs from icons/glyphs/ (${custom.join(', ')}) are Blip's original work, released under Blip's MIT License\n` +
+  '(https://github.com/nembal/blip/blob/main/LICENSE).\n\n' +
   'The badge frame artwork around each glyph is Blip\'s own and is dedicated to the public domain under CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/).\n')
 writeFileSync(out('dist/icons/index.json'),
   JSON.stringify(names.map((name) => ({ name, family: manifest[name].family })), null, 2) + '\n')

@@ -930,3 +930,191 @@ test('after its pan the card is checked once more (the popup may flip its anchor
   assert.deepEqual(pans[1], [0, 246])
   assert.equal(onces.length, 1, 'only one re-check, so it cannot loop')
 })
+
+// --- hover and selected feature-state on GeoJSON highlights ---
+// The fake map gains sources, layers and a feature-state log.
+const stateMap = (opts) => {
+  const map = fakeMap(opts)
+  map.sources = { hl: { type: 'geojson' }, openmaptiles: { type: 'vector' } }
+  map.layerSources = { 'hl-area-fill': 'hl', 'hl-street-core': 'hl', 'poi-transit': 'openmaptiles', 'poi-general': 'openmaptiles' }
+  map.states = []
+  map.errors = [] // MapLibre does not throw for a missing source: it fires an ErrorEvent, which is logged
+  map.store = {} // source -> id -> state, dropped with the source
+  map.getSource = (id) => map.sources[id]
+  map.getLayer = (id) => (map.layerSources[id] ? { id, source: map.layerSources[id] } : undefined)
+  map.setFeatureState = (target, state) => {
+    if (!map.sources[target.source]) { map.errors.push(`setFeatureState: no source ${target.source}`); return }
+    map.states.push([target.source, target.id, state])
+    const src = (map.store[target.source] ??= {})
+    src[target.id] = { ...src[target.id], ...state }
+  }
+  map.getFeatureState = (target) => {
+    if (!map.sources[target.source]) { map.errors.push(`getFeatureState: no source ${target.source}`); return undefined }
+    return { ...map.store[target.source]?.[target.id] }
+  }
+  map.removeSource = (id) => { delete map.sources[id]; delete map.store[id] }
+  map.addSource = (id, src) => { map.sources[id] = src }
+  return map
+}
+const hlLayers = { layers: ['poi-transit', 'poi-general', 'hl-street-core', 'hl-area-fill'] }
+const hlArea = (id, title, extra = {}) => ({ id, source: 'hl', properties: { kind: 'area', color: 'gold', title, ...extra },
+  geometry: { type: 'Polygon', coordinates: [[[0, 0], [1, 0], [1, 1], [0, 0]]] } })
+const watPho = hlArea('wat-pho', 'Wat Pho', { note: 'The reclining Buddha. Go early.', icon: 'stupa' })
+const chinatown = hlArea('chinatown', 'Chinatown')
+
+test('hovering a highlight with an id sets hover; moving to another clears the first; mouseleave clears', () => {
+  fakeDocument(); hoverMedia(true); const map = stateMap(); const ml = fakeMaplibre()
+  enableInteraction(ml, map, hlLayers)
+  map.fire('mousemove', 'hl-area-fill', clickEvent(watPho))
+  assert.deepEqual(map.states, [['hl', 'wat-pho', { hover: true }]])
+  map.fire('mousemove', 'hl-area-fill', clickEvent(watPho))
+  assert.equal(map.states.length, 1, 'no repeat while over the same feature')
+  map.fire('mousemove', 'hl-area-fill', clickEvent(chinatown))
+  assert.deepEqual(map.states.slice(1), [['hl', 'wat-pho', { hover: false }], ['hl', 'chinatown', { hover: true }]])
+  map.fire('mouseleave', 'hl-area-fill', {})
+  assert.deepEqual(map.states.at(-1), ['hl', 'chinatown', { hover: false }])
+})
+
+test('a highlight shows its title in the hover tag', () => {
+  fakeDocument(); hoverMedia(true); const map = stateMap(); const ml = fakeMaplibre()
+  enableInteraction(ml, map, hlLayers)
+  map.fire('mousemove', 'hl-area-fill', clickEvent(watPho, { lng: 100.49, lat: 13.74 }))
+  assert.equal(openTag(ml).content.textContent, 'Wat Pho')
+  assert.deepEqual(openTag(ml).lngLat, [100.49, 13.74])
+})
+
+test('a click opens the card and selects the feature; closing the card clears it; another card moves it', () => {
+  fakeDocument(); const map = stateMap(); const ml = fakeMaplibre()
+  const ui = enableInteraction(ml, map, hlLayers)
+  map.fire('click', 'hl-area-fill', clickEvent(watPho))
+  assert.deepEqual(map.states, [['hl', 'wat-pho', { selected: true }]])
+  ui.close()
+  assert.deepEqual(map.states.at(-1), ['hl', 'wat-pho', { selected: false }])
+  map.fire('click', 'hl-area-fill', clickEvent(watPho))
+  map.fire('click', 'hl-area-fill', clickEvent(chinatown))
+  assert.deepEqual(map.states.slice(-2), [['hl', 'wat-pho', { selected: false }], ['hl', 'chinatown', { selected: true }]])
+  openPopups(ml)[0].remove() // the close button
+  assert.deepEqual(map.states.at(-1), ['hl', 'chinatown', { selected: false }])
+  map.fire('click', 'hl-area-fill', clickEvent(watPho))
+  map.fire('contextmenu', undefined, { lngLat: { lng: 1, lat: 2 }, originalEvent: { preventDefault() {} } })
+  assert.deepEqual(map.states.at(-1), ['hl', 'wat-pho', { selected: false }], 'a pin card replaces it')
+})
+
+test('destroy() clears every hover and selected state it set', () => {
+  fakeDocument(); hoverMedia(true); const map = stateMap(); const ml = fakeMaplibre()
+  const ui = enableInteraction(ml, map, hlLayers)
+  map.fire('click', 'hl-area-fill', clickEvent(watPho))
+  map.fire('mousemove', 'hl-area-fill', clickEvent(chinatown))
+  map.states.length = 0
+  ui.destroy()
+  assert.deepEqual(map.states.sort(), [['hl', 'chinatown', { hover: false }], ['hl', 'wat-pho', { selected: false }]])
+})
+
+test('features without an id, and vector-tile POIs, never get feature-state', () => {
+  fakeDocument(); hoverMedia(true); const map = stateMap(); const ml = fakeMaplibre()
+  const ui = enableInteraction(ml, map, hlLayers)
+  const noId = { ...chinatown, id: undefined }
+  map.fire('mousemove', 'hl-area-fill', clickEvent(noId))
+  map.fire('click', 'hl-area-fill', clickEvent(noId))
+  const poi = { ...siam, id: 1234, source: 'openmaptiles', sourceLayer: 'poi' }
+  map.fire('mousemove', 'poi-transit', clickEvent(poi))
+  map.fire('click', 'poi-transit', clickEvent(poi))
+  ui.destroy()
+  assert.deepEqual(map.states, [])
+  assert.equal(openPopups(ml).length, 0, 'destroyed')
+})
+
+test('a source gone after a style switch, or a map without feature-state, is skipped quietly', () => {
+  fakeDocument(); hoverMedia(true); const map = stateMap(); const ml = fakeMaplibre()
+  const ui = enableInteraction(ml, map, hlLayers)
+  map.fire('mousemove', 'hl-area-fill', clickEvent(watPho))
+  map.removeSource('hl') // setStyle dropped it
+  assert.doesNotThrow(() => map.fire('mousemove', 'hl-area-fill', clickEvent(chinatown)))
+  assert.doesNotThrow(() => map.fire('click', 'hl-area-fill', clickEvent(chinatown)))
+  assert.doesNotThrow(() => ui.destroy())
+  assert.deepEqual(map.errors, [])
+  const bare = fakeMap() // no getSource / setFeatureState at all
+  const ui2 = enableInteraction(fakeMaplibre(), bare, hlLayers)
+  assert.doesNotThrow(() => { bare.fire('mousemove', 'hl-area-fill', clickEvent(watPho)); bare.fire('click', 'hl-area-fill', clickEvent(watPho)); ui2.destroy() })
+})
+
+test("a highlight card shows its note as text and its icon property as the badge", () => {
+  const doc = fakeDocument(); const map = stateMap(); const ml = fakeMaplibre(); const selected = []
+  enableInteraction(ml, map, { ...hlLayers, onSelect: (i) => selected.push(i) })
+  map.fire('click', 'hl-area-fill', clickEvent(watPho))
+  const content = openPopups(ml)[0].content
+  assert.equal(find(content, 'blip-card__title').textContent, 'Wat Pho')
+  assert.equal(find(content, 'blip-card__note').tagName, 'P')
+  assert.equal(find(content, 'blip-card__note').textContent, 'The reclining Buddha. Go early.')
+  assert.equal(walk(content).find((e) => e.tagName === 'IMG').src, 'https://x.test/blip/icons/stupa.svg')
+  assert.equal(selected[0].icon, 'stupa')
+  const evil = hlArea('x', 'X', { note: '<img src=x onerror=alert(1)>', icon: '../evil' })
+  map.fire('click', 'hl-area-fill', clickEvent(evil))
+  const c2 = openPopups(ml)[0].content
+  assert.equal(find(c2, 'blip-card__note').textContent, '<img src=x onerror=alert(1)>')
+  assert.equal(walk(c2).find((e) => e.tagName === 'IMG'), undefined, 'an icon name outside [a-z0-9-] is ignored')
+  assert.ok(!doc.created.some((e) => e.tagName === 'IMG' && e.src?.includes('evil')))
+  map.fire('click', 'hl-area-fill', clickEvent(chinatown))
+  assert.equal(find(openPopups(ml)[0].content, 'blip-card__note'), undefined, 'no note, no paragraph')
+})
+
+test('after a style reload the same feature lights up again (the old states died with the source)', () => {
+  fakeDocument(); hoverMedia(true); const map = stateMap(); const ml = fakeMaplibre()
+  enableInteraction(ml, map, hlLayers)
+  map.fire('mousemove', 'hl-area-fill', clickEvent(watPho))
+  map.fire('style.load', undefined, {})
+  map.states.length = 0
+  map.fire('mousemove', 'hl-area-fill', clickEvent(watPho))
+  assert.deepEqual(map.states, [['hl', 'wat-pho', { hover: true }]])
+})
+
+// --- fix round 1 ---
+test('removing the source while hovered and selected, then moving, closing or destroying, fires no error event', () => {
+  for (const end of ['mousemove', 'close', 'destroy', 'leave']) {
+    fakeDocument(); hoverMedia(true); const map = stateMap(); const ml = fakeMaplibre()
+    const ui = enableInteraction(ml, map, hlLayers)
+    map.fire('click', 'hl-area-fill', clickEvent(watPho))
+    map.fire('mousemove', 'hl-area-fill', clickEvent(watPho))
+    map.removeSource('hl')
+    if (end === 'mousemove') map.fire('mousemove', 'hl-area-fill', clickEvent(chinatown))
+    if (end === 'close') ui.close()
+    if (end === 'destroy') ui.destroy()
+    if (end === 'leave') map.fire('mouseleave', 'hl-area-fill', {})
+    assert.deepEqual(map.errors, [], end)
+  }
+})
+
+test('after removeSource/addSource (or a diffed setStyle) the same feature lights up again', () => {
+  fakeDocument(); hoverMedia(true); const map = stateMap(); const ml = fakeMaplibre()
+  enableInteraction(ml, map, hlLayers)
+  map.fire('click', 'hl-area-fill', clickEvent(watPho))
+  map.fire('mousemove', 'hl-area-fill', clickEvent(watPho))
+  map.removeSource('hl'); map.addSource('hl', { type: 'geojson' }) // no style.load
+  map.fire('mousemove', 'hl-area-fill', clickEvent(watPho))
+  assert.deepEqual(map.getFeatureState({ source: 'hl', id: 'wat-pho' }), { hover: true })
+  assert.deepEqual(map.errors, [])
+})
+
+test('style.load forgets what was under the mouse', () => {
+  fakeDocument(); hoverMedia(true); const map = stateMap(); const ml = fakeMaplibre()
+  enableInteraction(ml, map, hlLayers)
+  map.fire('mousemove', 'hl-area-fill', clickEvent(watPho))
+  map.fire('style.load', undefined, {})
+  assert.equal(map.canvas.style.cursor, '', 'no stale pointer')
+  assert.equal(openTag(ml), undefined, 'no stale tag')
+})
+
+test('an untitled highlight with an id still glows on hover, with no tag, pointer or card', () => {
+  fakeDocument(); hoverMedia(true); const map = stateMap(); const ml = fakeMaplibre()
+  const ui = enableInteraction(ml, map, hlLayers)
+  const plain = { ...hlArea('plain', ''), properties: { kind: 'area', color: 'mint' } }
+  map.fire('mousemove', 'hl-area-fill', clickEvent(plain))
+  assert.deepEqual(map.states, [['hl', 'plain', { hover: true }]])
+  assert.equal(openTag(ml), undefined)
+  assert.equal(map.canvas.style.cursor, '')
+  map.fire('click', 'hl-area-fill', clickEvent(plain))
+  assert.equal(openPopups(ml).length, 0)
+  map.fire('mouseleave', 'hl-area-fill', {})
+  assert.deepEqual(map.states.at(-1), ['hl', 'plain', { hover: false }])
+  ui.destroy()
+})

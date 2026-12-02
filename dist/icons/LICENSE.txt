@@ -1,4 +1,4 @@
-The icon glyphs in these badges (dist/icons/ and dist/sprites/) are from Phosphor Icons
+Most icon glyphs in these badges (dist/icons/ and dist/sprites/) are from Phosphor Icons
 (https://phosphoricons.com), used under the MIT License:
 
 MIT License
@@ -22,5 +22,8 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+The custom glyphs from icons/glyphs/ (stupa) are Blip's original work, released under Blip's MIT License
+(https://github.com/nembal/blip/blob/main/LICENSE).
 
 The badge frame artwork around each glyph is Blip's own and is dedicated to the public domain under CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/).

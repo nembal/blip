@@ -1,5 +1,6 @@
 // The Blip badge: a rounded-square sticker with a hard offset edge and a centred glyph.
-// The frame is Blip's own (CC0); glyphs come from Phosphor Icons (MIT, see NOTICE.md).
+// The frame is Blip's own (CC0); glyphs come from Phosphor Icons (MIT, see NOTICE.md),
+// except the hand-made ones in icons/glyphs/ (Blip's own, MIT).
 import { existsSync, readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { FAMILIES, INK } from './families.mjs'
@@ -17,6 +18,23 @@ export function glyphExists(name) {
 export function loadGlyph(name) {
   if (!glyphExists(name)) throw new Error(`Phosphor fill glyph not found: ${name}`)
   return readFileSync(glyphPath(name), 'utf8')
+}
+
+const CUSTOM_DIR = new URL('./', import.meta.url)
+const customPath = (svg) => (typeof svg === 'string' && /^glyphs\/[a-z0-9-]+\.svg$/.test(svg) ? fileURLToPath(new URL(svg, CUSTOM_DIR)) : null)
+
+/** A manifest entry's glyph exists: a Phosphor `glyph` name, or a custom `svg` path under icons/glyphs/. */
+export function entryGlyphExists(entry) {
+  if (!entry || ('glyph' in entry) === ('svg' in entry)) return false
+  if ('glyph' in entry) return glyphExists(entry.glyph)
+  const p = customPath(entry.svg)
+  return Boolean(p && existsSync(p))
+}
+
+/** The glyph SVG for a manifest entry, Phosphor or custom; both are drawn on a 256x256 grid in currentColor. */
+export function loadEntryGlyph(entry) {
+  if (!entryGlyphExists(entry)) throw new Error(`Glyph not found for ${JSON.stringify(entry)}`)
+  return 'glyph' in entry ? loadGlyph(entry.glyph) : readFileSync(customPath(entry.svg), 'utf8')
 }
 
 /** Builds the 40x44 badge SVG for one glyph in one family colour. */

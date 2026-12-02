@@ -39,7 +39,7 @@ export interface SelectInfo {
   name: string
   /** Human label from subclass/class/kind, e.g. "Subway"; '' when unknown. */
   category: string
-  /** Badge icon name, e.g. 'metro', when the feature maps to one. */
+  /** Badge icon name: the feature's own `icon` property (e.g. 'stupa' on a highlight) if it is a safe name, else the POI class's, e.g. 'metro'. */
   icon?: string
   /** The card's anchor: the feature's point, or the click for lines and areas. */
   lng: number
@@ -58,7 +58,11 @@ export interface PinHandle {
 }
 
 export interface InteractionOptions {
-  /** Interactive layer ids, first wins when one tap hits two. Default ['poi-transit', 'poi-general']; missing layers are fine. */
+  /**
+   * Interactive layer ids, first wins when one tap hits two. Default ['poi-transit', 'poi-general']; missing layers are fine.
+   * Features of a GeoJSON source with an id (promoteId or generateId) get feature-state `hover` under the mouse and
+   * `selected` while their card is open; highlightLayers draws both as a glow. Vector-tile POIs are left alone.
+   */
   layers?: readonly string[]
   /** Right-click and touch long-press drop a pin and open its card. Default true. Long-press needs maplibre-gl >= 6.11. */
   pins?: boolean
@@ -84,7 +88,7 @@ export interface InteractionOptions {
 }
 
 export interface Interaction {
-  /** Removes every handler, the open card and all pins, and restores the cursor. */
+  /** Removes every handler, the open card and all pins, clears the hover and selected feature-state it set, and restores the cursor. */
   destroy(): void
   /** Adds a pin (no card opens). After destroy() it does nothing and returns null. */
   dropPin(lngLat: LngLatLike): PinHandle | null
@@ -130,6 +134,10 @@ export interface MapLike {
   panBy?(offset: [number, number], options?: { duration?: number }): any
   once?(type: 'moveend', listener: () => void): any
   getStyle(): { metadata?: unknown } | undefined
+  /** For hover and selected feature-state; without them, no feature-state is set. */
+  getSource?(id: string): { type: string } | undefined
+  getLayer?(id: string): { source?: string } | undefined
+  setFeatureState?(feature: { source: string; id: string | number }, state: Record<string, unknown>): void
 }
 
 export declare function enableInteraction(maplibregl: MaplibreLike, map: MapLike, options?: InteractionOptions): Interaction

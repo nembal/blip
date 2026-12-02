@@ -66,6 +66,8 @@
   overflow-wrap: anywhere;
 }
 .blip-card__kind { margin: 2px 0 0; font-size: 13px; color: var(--blip-card-text, #e7d6ea); }
+/* A highlight's own note (properties.note). */
+.blip-card__note { margin: 0; font-size: 13px; font-weight: 600; line-height: 1.4; overflow-wrap: anywhere; }
 
 .blip-card__action {
   display: flex; align-items: center; justify-content: center;

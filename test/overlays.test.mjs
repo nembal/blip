@@ -1,13 +1,81 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { featureFilter, validateStyleMin } from '@maplibre/maplibre-gl-style-spec'
+import { createExpression, featureFilter, latest, validateStyleMin } from '@maplibre/maplibre-gl-style-spec'
 import { createStyle } from '../src/index.mjs'
 import { highlightLayers, firstLabelLayerId, HIGHLIGHT_COLORS } from '../src/overlays.mjs'
 
-test('returns the layers in order (five from the brief plus the area label), all on the given source', () => {
+test('returns seven layers in order, the area glow under the area edge, all on the given source', () => {
   const ls = highlightLayers('hl')
-  assert.deepEqual(ls.map((l) => l.id), ['hl-area-fill', 'hl-area-edge', 'hl-street-glow', 'hl-street-core', 'hl-label', 'hl-area-label'])
+  assert.deepEqual(ls.map((l) => l.id), ['hl-area-fill', 'hl-area-glow', 'hl-area-edge', 'hl-street-glow', 'hl-street-core', 'hl-label', 'hl-area-label'])
   assert.ok(ls.every((l) => l.source === 'hl'))
+  assert.deepEqual(highlightLayers('hl', { style: 'clean' }), ls, "'clean' is the default")
+})
+
+test("style: 'sketch' adds a traced second stroke over the area edge and the street core: nine layers", () => {
+  const ls = highlightLayers('hl', { style: 'sketch' })
+  assert.deepEqual(ls.map((l) => l.id), ['hl-area-fill', 'hl-area-glow', 'hl-area-edge', 'hl-area-trace',
+    'hl-street-glow', 'hl-street-core', 'hl-street-trace', 'hl-label', 'hl-area-label'])
+  const by = Object.fromEntries(ls.map((l) => [l.id, l]))
+  assert.equal(by['hl-area-edge'].paint['line-dasharray'], undefined, 'a solid inked line, no dash')
+  for (const id of ['hl-area-trace', 'hl-street-trace']) {
+    const p = by[id].paint
+    assert.equal(by[id].type, 'line')
+    assert.ok(typeof p['line-offset'] === 'number' && p['line-offset'] >= 1 && p['line-offset'] <= 3, `${id} offset`)
+    assert.ok(typeof p['line-opacity'] === 'number' && p['line-opacity'] > 0.3 && p['line-opacity'] < 1, `${id} translucent`)
+    assert.equal(p['line-dasharray'], undefined)
+  }
+  assert.ok(by['hl-area-trace'].paint['line-width'] < 3, 'the trace is thinner than the edge')
+  assert.throws(() => highlightLayers('hl', { style: 'scribble' }), /style/)
+})
+
+const ACTIVE = ['any', ['boolean', ['feature-state', 'hover'], false], ['boolean', ['feature-state', 'selected'], false]]
+// Evaluates a paint value for a feature in a given state.
+const paintAt = (layer, prop, state, zoom = 14) => {
+  const spec = latest[`paint_${layer.type}`][prop]
+  const e = createExpression(layer.paint[prop], spec)
+  assert.equal(e.result, 'success', `${layer.id} ${prop}: ${JSON.stringify(e.value)}`)
+  return e.value.evaluate({ zoom }, { type: 2, properties: { kind: 'area', color: 'pink' } }, state)
+}
+const has = (v, needle) => JSON.stringify(v).includes(JSON.stringify(needle))
+
+test('hover or selected (feature-state) lights an area up: fill, edge, glow; and a street: glow, core', () => {
+  for (const style of ['clean', 'sketch']) {
+    const ls = Object.fromEntries(highlightLayers('hl', { style }).map((l) => [l.id, l]))
+    const checks = [
+      ['hl-area-fill', 'fill-opacity', 0.22, 0.42],
+      ['hl-area-edge', 'line-width', 3, 5],
+      ['hl-area-glow', 'line-opacity', 0, 0.55],
+      ['hl-street-glow', 'line-opacity', 0.35, 0.7],
+    ]
+    for (const [id, prop, off, on] of checks) {
+      assert.ok(has(ls[id].paint[prop], ACTIVE), `${style} ${id} ${prop} reads hover and selected`)
+      assert.equal(paintAt(ls[id], prop, {}), off, `${style} ${id} ${prop} normally`)
+      assert.equal(paintAt(ls[id], prop, { hover: true }), on, `${style} ${id} ${prop} on hover`)
+      assert.equal(paintAt(ls[id], prop, { selected: true }), on, `${style} ${id} ${prop} when selected`)
+    }
+    const core = ls['hl-street-core']
+    assert.ok(paintAt(core, 'line-width', { hover: true }) > paintAt(core, 'line-width', {}), `${style} core widens`)
+    const glow = ls['hl-area-glow']
+    assert.ok(glow.paint['line-blur'] >= 4 && paintAt(glow, 'line-width', {}) >= 8, 'the glow is wide and blurred')
+    assert.ok(has(glow.paint['line-color'], ['get', 'color']), 'the glow takes the feature colour')
+  }
+})
+
+test('emphasis changes ease over a short transition', () => {
+  const ls = Object.fromEntries(highlightLayers('hl').map((l) => [l.id, l]))
+  for (const [id, prop] of [['hl-area-fill', 'fill-opacity'], ['hl-area-glow', 'line-opacity'], ['hl-street-glow', 'line-opacity']]) {
+    const t = ls[id].paint[`${prop}-transition`]
+    assert.ok(t && t.duration > 0 && t.duration <= 200, `${id} ${prop}-transition`)
+  }
+})
+
+test('both styles validate in a full style', () => {
+  for (const style of ['clean', 'sketch']) {
+    const s = createStyle()
+    s.sources.hl = { type: 'geojson', data: { type: 'FeatureCollection', features: [] }, promoteId: 'id' }
+    s.layers.push(...highlightLayers('hl', { style }))
+    assert.deepEqual(validateStyleMin(s), [], style)
+  }
 })
 
 test('idPrefix overrides the layer id prefix', () => {
@@ -25,7 +93,7 @@ test('area layers match only areas, street layers only streets', () => {
   const ls = Object.fromEntries(highlightLayers('hl').map((l) => [l.id, l]))
   const draws = (id, kind, type) =>
     featureFilter(ls[id].filter, id).filter({ zoom: 14 }, { type, properties: { kind } })
-  for (const id of ['hl-area-fill', 'hl-area-edge']) {
+  for (const id of ['hl-area-fill', 'hl-area-glow', 'hl-area-edge']) {
     assert.ok(draws(id, 'area', 3))
     assert.ok(!draws(id, 'street', 2))
   }
@@ -37,11 +105,11 @@ test('area layers match only areas, street layers only streets', () => {
 
 test('paint values follow the brief and colour is a data-driven match', () => {
   const ls = Object.fromEntries(highlightLayers('hl').map((l) => [l.id, l]))
-  assert.equal(ls['hl-area-fill'].paint['fill-opacity'], 0.22)
-  assert.equal(ls['hl-area-edge'].paint['line-width'], 3)
+  assert.equal(paintAt(ls['hl-area-fill'], 'fill-opacity', {}), 0.22)
+  assert.equal(paintAt(ls['hl-area-edge'], 'line-width', {}), 3)
   assert.deepEqual(ls['hl-area-edge'].paint['line-dasharray'], [2, 1.5])
   assert.equal(ls['hl-street-glow'].paint['line-blur'], 6)
-  assert.equal(ls['hl-street-glow'].paint['line-opacity'], 0.35)
+  assert.equal(paintAt(ls['hl-street-glow'], 'line-opacity', {}), 0.35)
   assert.equal(ls['hl-street-core'].layout['line-cap'], 'round')
   assert.deepEqual(ls['hl-label'].layout['text-font'], ['Nunito Black'])
   assert.equal(ls['hl-label'].layout['symbol-placement'], 'line')
@@ -74,5 +142,32 @@ test('label layers need a non-empty title', () => {
     assert.ok(draws({ kind, title: 'Soi 11' }), `${id} draws a title`)
     assert.ok(!draws({ kind, title: '' }), `${id} skips an empty title`)
     assert.ok(!draws({ kind }), `${id} skips a missing title`)
+  }
+})
+
+// --- fix round 1 ---
+test('the sketch trace is a visible second pass, and may come from its own (re-sketched) source', () => {
+  const by = Object.fromEntries(highlightLayers('hl', { style: 'sketch' }).map((l) => [l.id, l]))
+  const t = by['hl-area-trace'].paint
+  assert.ok(t['line-width'] >= 1.5 && t['line-opacity'] >= 0.7, 'strong enough to read as ink')
+  assert.equal(by['hl-area-trace'].source, 'hl')
+  const two = Object.fromEntries(highlightLayers('hl', { style: 'sketch', traceSource: 'hl-pass2' }).map((l) => [l.id, l]))
+  assert.equal(two['hl-area-trace'].source, 'hl-pass2')
+  assert.equal(two['hl-street-trace'].source, 'hl-pass2')
+  for (const id of ['hl-area-fill', 'hl-area-edge', 'hl-street-core', 'hl-area-label']) assert.equal(two[id].source, 'hl')
+  const s = createStyle()
+  s.sources.hl = { type: 'geojson', data: { type: 'FeatureCollection', features: [] } }
+  s.sources['hl-pass2'] = { type: 'geojson', data: { type: 'FeatureCollection', features: [] } }
+  s.layers.push(...highlightLayers('hl', { style: 'sketch', traceSource: 'hl-pass2' }))
+  assert.deepEqual(validateStyleMin(s), [])
+})
+
+test('area labels have a dark ink halo, so a gold title reads on a gold area, day and night', async () => {
+  const { highlightInk } = await import('../src/palettes.mjs')
+  assert.match(highlightInk, /^#[0-9a-f]{6}$/i)
+  for (const style of ['clean', 'sketch']) {
+    const l = highlightLayers('hl', { style }).find((x) => x.id === 'hl-area-label')
+    assert.equal(l.paint['text-halo-color'], highlightInk)
+    assert.ok(l.paint['text-halo-width'] >= 2)
   }
 })
