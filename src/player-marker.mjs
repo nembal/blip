@@ -40,15 +40,15 @@ export function circlePolygon(lng, lat, radiusM, steps = 64) {
   return { type: 'Polygon', coordinates: [ring] }
 }
 
-// Arrowhead: isosceles, 26 px tall. Colours come from CSS custom properties.
+// Arrowhead: isosceles, 36 px tall. Colours come from CSS custom properties.
 const ARROW_SVG =
-  '<svg class="blip-player__arrow" viewBox="0 0 32 34" width="32" height="34" aria-hidden="true">' +
-  '<path d="M16 4 L26 30 L16 24.5 L6 30 Z" stroke-width="3" stroke-linejoin="round"/></svg>'
+  '<svg class="blip-player__arrow" viewBox="0 0 44 46" width="44" height="46" aria-hidden="true">' +
+  '<path d="M22 5 L36 41 L22 33.5 L8 41 Z" stroke-width="4" stroke-linejoin="round"/></svg>'
 
 export function createPlayerMarker(maplibregl, map, options = {}) {
   const { follow = false, onError, onUpdate } = options
   let watchId = null, marker = null, el = null, position = null
-  let following = follow, started = null, stopped = false
+  let following = follow, started = null, stopped = false, runs = 0
   let shown = null, target = null, raf = null // rotation animation state
   let heading = null, hasCompass = false
   const listeners = []
@@ -127,12 +127,14 @@ export function createPlayerMarker(maplibregl, map, options = {}) {
 
   const listen = (name, fn) => { window.addEventListener(name, fn); listeners.push([name, fn]) }
 
-  async function run() {
+  async function run(id) {
     if (typeof window === 'undefined' || !window.isSecureContext) { fail('insecure'); return false }
     if (typeof navigator === 'undefined' || !navigator.geolocation) { fail('unavailable'); return false }
     let compassOk = true
     if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') {
       try { compassOk = (await DeviceOrientationEvent.requestPermission()) === 'granted' } catch { compassOk = false }
+      // stop() (or stop() then start()) may have happened during the prompt.
+      if (stopped || id !== runs) return false
     }
     if (compassOk && typeof window.addEventListener === 'function') {
       listen('deviceorientationabsolute', onOrientation) // Android Chrome
@@ -172,7 +174,7 @@ export function createPlayerMarker(maplibregl, map, options = {}) {
 
   return {
     start() {
-      if (!started || stopped) { stopped = false; shown = null; started = run() }
+      if (!started || stopped) { stopped = false; shown = null; started = run(++runs) }
       return started
     },
     stop() { stop(); started = null; position = null },

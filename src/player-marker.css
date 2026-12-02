@@ -2,37 +2,39 @@
 .blip-player {
   --blip-player-fill: #ffffff;
   --blip-player-ink: #1c1b2e;
+  --blip-player-accent: #3d8bff; /* equals player.accuracy in palettes.mjs */
   position: relative;
-  width: 64px;
-  height: 64px;
+  width: 80px;
+  height: 80px;
   pointer-events: none;
 }
 .blip-player__ring {
-  position: absolute; inset: 6px;
+  position: absolute; inset: 4px;
   border-radius: 50%;
-  background: color-mix(in srgb, var(--blip-player-fill) 40%, transparent);
-  border: 2px solid var(--blip-player-fill);
-  box-shadow: 0 0 0 1px var(--blip-player-ink);
+  background: color-mix(in srgb, var(--blip-player-accent) 45%, transparent);
+  border: 3px solid var(--blip-player-accent);
+  box-shadow: 0 0 0 1.5px var(--blip-player-ink);
   animation: blip-player-pulse 2s ease-out infinite;
 }
 .blip-player__arrow, .blip-player__dot { position: absolute; display: none; }
 .blip-player__arrow {
-  left: 16px; top: 15px; /* 32x34 box centred on the 64px box */
+  left: 18px; top: 17px; /* 44x46 box centred on the 80px box */
   fill: var(--blip-player-fill);
   stroke: var(--blip-player-ink);
-  filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.35));
+  filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.5));
 }
 .blip-player__dot {
-  left: 20px; top: 20px; width: 18px; height: 18px;
+  left: 24px; top: 24px; width: 20px; height: 20px;
   border-radius: 50%;
   background: var(--blip-player-fill);
-  border: 3px solid var(--blip-player-ink);
+  border: 4px solid var(--blip-player-ink);
+  filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.5));
 }
 .blip-player--arrow .blip-player__arrow { display: block; }
 .blip-player--dot .blip-player__dot { display: block; }
 @keyframes blip-player-pulse {
-  0% { transform: scale(0.55); opacity: 0.95; }
-  80%, 100% { transform: scale(1); opacity: 0; }
+  0% { transform: scale(0.6); opacity: 1; }
+  100% { transform: scale(1); opacity: 0.35; }
 }
 @media (prefers-reduced-motion: reduce) {
   .blip-player__ring { animation: none; opacity: 0.6; transform: scale(0.8); }

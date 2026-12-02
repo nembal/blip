@@ -106,3 +106,77 @@ test('an accurate fix (< 15 m) hides the accuracy circle', async () => {
   await createPlayerMarker(fakeMaplibre(), map).start()
   assert.equal(map.layers[0].layout.visibility, 'none')
 })
+
+// --- lifecycle: listeners, double start, follow, compass permission ---
+const fakeWindow = () => ({ isSecureContext: true, listeners: {}, addEventListener(e, f) { this.listeners[e] = f }, removeEventListener(e) { delete this.listeners[e] } })
+const fix = { coords: { longitude: 100.5, latitude: 13.7, accuracy: 40, heading: null } }
+const geo = () => {
+  const g = { watches: 0, cleared: [], ok: null, watchPosition(ok) { g.watches++; g.ok = ok; ok(fix); return g.watches }, clearWatch(id) { g.cleared.push(id) } }
+  return g
+}
+
+test('stop() removes every window listener and map handler', async () => {
+  const map = fakeMap(); const win = fakeWindow()
+  setGlobal('window', win); setGlobal('document', { createElement: fakeEl }); setGlobal('navigator', { geolocation: geo() })
+  const pm = createPlayerMarker(fakeMaplibre(), map)
+  await pm.start()
+  assert.ok(Object.keys(win.listeners).length > 0); assert.ok(Object.keys(map.handlers).length > 0)
+  pm.stop()
+  assert.deepEqual(win.listeners, {}); assert.deepEqual(map.handlers, {})
+})
+test('start() twice registers one watch', async () => {
+  const g = geo(); setGlobal('window', fakeWindow()); setGlobal('document', { createElement: fakeEl }); setGlobal('navigator', { geolocation: g })
+  const pm = createPlayerMarker(fakeMaplibre(), fakeMap())
+  const [a, b] = [pm.start(), pm.start()]
+  assert.equal(await a, true); assert.equal(await b, true); assert.equal(g.watches, 1)
+})
+test('follow eases to fixes, stops on a user drag, and recenter resumes it', async () => {
+  const map = fakeMap(); const g = geo()
+  setGlobal('window', fakeWindow()); setGlobal('document', { createElement: fakeEl }); setGlobal('navigator', { geolocation: g })
+  const pm = createPlayerMarker(fakeMaplibre(), map, { follow: true })
+  await pm.start()
+  assert.equal(map.eased.length, 1)
+  map.handlers.dragstart() // the user drags
+  g.ok(fix); assert.equal(map.eased.length, 1)
+  pm.recenter(); assert.equal(map.flown.length, 1); assert.ok(map.flown[0].zoom >= 15)
+  g.ok(fix); assert.equal(map.eased.length, 2)
+})
+test('follow off never moves the map', async () => {
+  const map = fakeMap()
+  setGlobal('window', fakeWindow()); setGlobal('document', { createElement: fakeEl }); setGlobal('navigator', { geolocation: geo() })
+  await createPlayerMarker(fakeMaplibre(), map).start()
+  assert.equal(map.eased.length, 0)
+})
+test('iOS compass permission is requested; a refusal still shows the marker, without heading listeners', async () => {
+  const win = fakeWindow(); let asked = 0; const ml = fakeMaplibre()
+  setGlobal('window', win); setGlobal('document', { createElement: fakeEl }); setGlobal('navigator', { geolocation: geo() })
+  setGlobal('DeviceOrientationEvent', { requestPermission: async () => { asked++; return 'denied' } })
+  assert.equal(await createPlayerMarker(ml, fakeMap()).start(), true)
+  assert.equal(asked, 1); assert.deepEqual(win.listeners, {}); assert.equal(ml.made.length, 1)
+})
+test('a granted compass permission attaches the orientation listeners', async () => {
+  const win = fakeWindow()
+  setGlobal('window', win); setGlobal('document', { createElement: fakeEl }); setGlobal('navigator', { geolocation: geo() })
+  setGlobal('DeviceOrientationEvent', { requestPermission: async () => 'granted' })
+  await createPlayerMarker(fakeMaplibre(), fakeMap()).start()
+  assert.deepEqual(Object.keys(win.listeners).sort(), ['deviceorientation', 'deviceorientationabsolute'])
+})
+test('stop() during the compass prompt registers nothing and start() resolves false', async () => {
+  const win = fakeWindow(); const map = fakeMap(); const g = geo(); let grant
+  setGlobal('window', win); setGlobal('document', { createElement: fakeEl }); setGlobal('navigator', { geolocation: g })
+  setGlobal('DeviceOrientationEvent', { requestPermission: () => new Promise((r) => { grant = r }) })
+  const pm = createPlayerMarker(fakeMaplibre(), map)
+  const started = pm.start()
+  pm.stop(); grant('granted')
+  assert.equal(await started, false)
+  assert.deepEqual(win.listeners, {}); assert.deepEqual(map.handlers, {}); assert.equal(g.watches, 0)
+})
+test('stop() then start() during the prompt leaves a single live run', async () => {
+  const win = fakeWindow(); const map = fakeMap(); const g = geo(); const grants = []
+  setGlobal('window', win); setGlobal('document', { createElement: fakeEl }); setGlobal('navigator', { geolocation: g })
+  setGlobal('DeviceOrientationEvent', { requestPermission: () => new Promise((r) => grants.push(r)) })
+  const pm = createPlayerMarker(fakeMaplibre(), map)
+  const first = pm.start(); pm.stop(); const second = pm.start()
+  grants.forEach((r) => r('granted'))
+  assert.equal(await first, false); assert.equal(await second, true); assert.equal(g.watches, 1)
+})
