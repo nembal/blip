@@ -69,6 +69,7 @@ test('the Palette type lists every PALETTE_KEYS key', async () => {
 test('npm test runs the test files one at a time (the build test rewrites dist/)', () => {
   const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'))
   assert.match(pkg.scripts.test, /--test-concurrency=1/)
+  assert.doesNotMatch(pkg.scripts.test, /\btest\/?$/, "bare test/ directory is not accepted by Node 22")
   assert.match(pkg.scripts.demo, /localhost|127\.0\.0\.1/)
   assert.match(pkg.scripts.demo, /serve@\d+/)
 })

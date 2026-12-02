@@ -190,7 +190,7 @@ The hosted URLs follow the `main` branch. For a fixed version, or to serve every
 
 ```sh
 npm install
-npm test              # node --test --test-concurrency=1 test/
+npm test              # node --test --test-concurrency=1 "test/*.test.mjs"
 npm run build         # dist/blip-*.json, dist/icons/*, dist/sprites/*
 npm run validate      # checks both styles against the MapLibre style spec
 npm run demo          # serves the repo on http://localhost:4173 -> open /demo/
