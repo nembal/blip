@@ -49,7 +49,7 @@
   const sync = () => buttons.forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.style === current)))
   buttons.forEach((b) => b.addEventListener('click', () => {
     current = b.dataset.style
-    map.setStyle(styleFor(current))
+    map.setStyle(styleFor(current), { diff: false }) // full reload so style.load re-fires
     sync()
   }))
   sync()
