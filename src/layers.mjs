@@ -21,6 +21,15 @@ const isLine = ['match', ['geometry-type'], ['LineString', 'MultiLineString'], t
 // roads thicken the way they do on a game map as you close in.
 const width = (...stops) => ['interpolate', ['exponential', 1.6], ['zoom'], ...stops.flat()]
 
+// OpenMapTiles landuse classes → palette key. Drawn in this order, under the
+// greens (pitches go on top of the greens, see below).
+const LANDUSE = [
+  { id: 'residential', classes: ['residential'], color: 'residential' },
+  { id: 'commercial', classes: ['commercial', 'retail'], color: 'commercial' },
+  { id: 'industrial', classes: ['industrial', 'railway', 'military'], color: 'industrial' },
+  { id: 'civic', classes: ['school', 'university', 'hospital', 'college', 'kindergarten'], color: 'civic' },
+]
+
 const ROADS = [
   // id, classes, minzoom, colour key, width stops
   { id: 'path', classes: ['path', 'track'], minzoom: 15, color: 'path', w: [[15, 0.8], [18, 4]], dash: [1, 1.5] },
@@ -80,14 +89,16 @@ export function layers(p, { pois = 'transit', buildings3d = false } = {}) {
     { id: 'background', type: 'background', paint: { 'background-color': p.land } },
 
     // ── Ground ────────────────────────────────────────────────────────────
-    {
-      id: 'landuse-built',
+    // District tints: each landuse class gets its own pastel so the city reads
+    // as neighbourhoods rather than one grey sheet.
+    ...LANDUSE.map(({ id, classes, color }) => ({
+      id: `landuse-${id}`,
       type: 'fill',
       source: SRC,
       'source-layer': 'landuse',
-      filter: isClass('industrial', 'commercial', 'retail', 'railway', 'military'),
-      paint: { 'fill-color': p.landAlt },
-    },
+      filter: isClass(...classes),
+      paint: { 'fill-color': p[color] },
+    })),
     {
       id: 'landcover-green',
       type: 'fill',
@@ -102,8 +113,16 @@ export function layers(p, { pois = 'transit', buildings3d = false } = {}) {
       type: 'fill',
       source: SRC,
       'source-layer': 'landuse',
-      filter: isClass('cemetery', 'pitch', 'stadium', 'playground', 'garden'),
+      filter: isClass('cemetery', 'garden'),
       paint: { 'fill-color': p.green },
+    },
+    {
+      id: 'landuse-pitch',
+      type: 'fill',
+      source: SRC,
+      'source-layer': 'landuse',
+      filter: isClass('pitch', 'stadium', 'playground'),
+      paint: { 'fill-color': p.pitch },
     },
     {
       id: 'sand',
@@ -201,18 +220,36 @@ export function layers(p, { pois = 'transit', buildings3d = false } = {}) {
     })),
 
     // ── Buildings ─────────────────────────────────────────────────────────
+    // Flat blocks by default. With buildings3d the flat fill hands over to
+    // extrusions at z15, raised from render_min_height to render_height.
     {
       id: 'building',
       type: 'fill',
       source: SRC,
       'source-layer': 'building',
       minzoom: 13.5,
+      ...(buildings3d ? { maxzoom: 15 } : {}),
       paint: {
         'fill-color': p.building,
         'fill-outline-color': p.buildingEdge,
         'fill-opacity': ['interpolate', ['linear'], ['zoom'], 13.5, 0, 14.5, 1],
       },
     },
+    ...(buildings3d
+      ? [{
+          id: 'building-3d',
+          type: 'fill-extrusion',
+          source: SRC,
+          'source-layer': 'building',
+          minzoom: 15,
+          paint: {
+            'fill-extrusion-color': p.buildingTop,
+            'fill-extrusion-height': ['coalesce', ['get', 'render_height'], 0],
+            'fill-extrusion-base': ['coalesce', ['get', 'render_min_height'], 0],
+            'fill-extrusion-opacity': 0.9,
+          },
+        }]
+      : []),
 
     // ── Boundaries ────────────────────────────────────────────────────────
     {

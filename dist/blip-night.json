@@ -18,11 +18,54 @@
       "id": "background",
       "type": "background",
       "paint": {
-        "background-color": "#171b40"
+        "background-color": "#161a3d"
       }
     },
     {
-      "id": "landuse-built",
+      "id": "landuse-residential",
+      "type": "fill",
+      "source": "openmaptiles",
+      "source-layer": "landuse",
+      "filter": [
+        "match",
+        [
+          "get",
+          "class"
+        ],
+        [
+          "residential"
+        ],
+        true,
+        false
+      ],
+      "paint": {
+        "fill-color": "#1b2046"
+      }
+    },
+    {
+      "id": "landuse-commercial",
+      "type": "fill",
+      "source": "openmaptiles",
+      "source-layer": "landuse",
+      "filter": [
+        "match",
+        [
+          "get",
+          "class"
+        ],
+        [
+          "commercial",
+          "retail"
+        ],
+        true,
+        false
+      ],
+      "paint": {
+        "fill-color": "#36224f"
+      }
+    },
+    {
+      "id": "landuse-industrial",
       "type": "fill",
       "source": "openmaptiles",
       "source-layer": "landuse",
@@ -34,8 +77,6 @@
         ],
         [
           "industrial",
-          "commercial",
-          "retail",
           "railway",
           "military"
         ],
@@ -43,7 +84,32 @@
         false
       ],
       "paint": {
-        "fill-color": "#1b2049"
+        "fill-color": "#232a45"
+      }
+    },
+    {
+      "id": "landuse-civic",
+      "type": "fill",
+      "source": "openmaptiles",
+      "source-layer": "landuse",
+      "filter": [
+        "match",
+        [
+          "get",
+          "class"
+        ],
+        [
+          "school",
+          "university",
+          "hospital",
+          "college",
+          "kindergarten"
+        ],
+        true,
+        false
+      ],
+      "paint": {
+        "fill-color": "#3e3825"
       }
     },
     {
@@ -67,7 +133,7 @@
         false
       ],
       "paint": {
-        "fill-color": "#1a2a4a",
+        "fill-color": "#1d4a4f",
         "fill-opacity": [
           "interpolate",
           [
@@ -89,7 +155,7 @@
       "source": "openmaptiles",
       "source-layer": "park",
       "paint": {
-        "fill-color": "#1a2a4a"
+        "fill-color": "#1d4a4f"
       }
     },
     {
@@ -105,16 +171,36 @@
         ],
         [
           "cemetery",
-          "pitch",
-          "stadium",
-          "playground",
           "garden"
         ],
         true,
         false
       ],
       "paint": {
-        "fill-color": "#1a2a4a"
+        "fill-color": "#1d4a4f"
+      }
+    },
+    {
+      "id": "landuse-pitch",
+      "type": "fill",
+      "source": "openmaptiles",
+      "source-layer": "landuse",
+      "filter": [
+        "match",
+        [
+          "get",
+          "class"
+        ],
+        [
+          "pitch",
+          "stadium",
+          "playground"
+        ],
+        true,
+        false
+      ],
+      "paint": {
+        "fill-color": "#1f5a55"
       }
     },
     {
@@ -135,7 +221,7 @@
         false
       ],
       "paint": {
-        "fill-color": "#3d3a52"
+        "fill-color": "#544a2e"
       }
     },
     {
@@ -156,7 +242,7 @@
         "line-join": "round"
       },
       "paint": {
-        "line-color": "#303b85",
+        "line-color": "#2f3f9c",
         "line-width": [
           "interpolate",
           [
@@ -224,7 +310,7 @@
         "tunnel"
       ],
       "paint": {
-        "fill-color": "#303b85"
+        "fill-color": "#2f3f9c"
       }
     },
     {
@@ -246,7 +332,7 @@
         false
       ],
       "paint": {
-        "fill-color": "#4d5278"
+        "fill-color": "#454b78"
       }
     },
     {
@@ -284,7 +370,7 @@
         ]
       ],
       "paint": {
-        "line-color": "#4d5278",
+        "line-color": "#454b78",
         "line-width": [
           "interpolate",
           [
@@ -434,7 +520,7 @@
         "line-join": "round"
       },
       "paint": {
-        "line-color": "#4d5278",
+        "line-color": "#454b78",
         "line-width": [
           "interpolate",
           [
@@ -500,7 +586,7 @@
         "line-join": "round"
       },
       "paint": {
-        "line-color": "#4d5278",
+        "line-color": "#454b78",
         "line-width": [
           "interpolate",
           [
@@ -569,7 +655,7 @@
         "line-join": "round"
       },
       "paint": {
-        "line-color": "#7b7f97",
+        "line-color": "#7a80aa",
         "line-width": [
           "interpolate",
           [
@@ -640,7 +726,7 @@
         "line-join": "round"
       },
       "paint": {
-        "line-color": "#7b7f97",
+        "line-color": "#7a80aa",
         "line-width": [
           "interpolate",
           [
@@ -712,7 +798,7 @@
         "line-join": "round"
       },
       "paint": {
-        "line-color": "#a39c98",
+        "line-color": "#e3a23f",
         "line-width": [
           "interpolate",
           [
@@ -767,7 +853,7 @@
         ]
       ],
       "paint": {
-        "fill-color": "#4d5278"
+        "fill-color": "#454b78"
       }
     },
     {
@@ -937,7 +1023,7 @@
         "line-join": "round"
       },
       "paint": {
-        "line-color": "#4d5278",
+        "line-color": "#454b78",
         "line-width": [
           "interpolate",
           [
@@ -1002,7 +1088,7 @@
         "line-join": "round"
       },
       "paint": {
-        "line-color": "#4d5278",
+        "line-color": "#454b78",
         "line-width": [
           "interpolate",
           [
@@ -1070,7 +1156,7 @@
         "line-join": "round"
       },
       "paint": {
-        "line-color": "#7b7f97",
+        "line-color": "#7a80aa",
         "line-width": [
           "interpolate",
           [
@@ -1140,7 +1226,7 @@
         "line-join": "round"
       },
       "paint": {
-        "line-color": "#7b7f97",
+        "line-color": "#7a80aa",
         "line-width": [
           "interpolate",
           [
@@ -1211,7 +1297,7 @@
         "line-join": "round"
       },
       "paint": {
-        "line-color": "#a39c98",
+        "line-color": "#e3a23f",
         "line-width": [
           "interpolate",
           [
@@ -1282,7 +1368,7 @@
         "line-join": "round"
       },
       "paint": {
-        "line-color": "#f08bb4",
+        "line-color": "#ff5fa2",
         "line-width": [
           "interpolate",
           [
@@ -1347,7 +1433,7 @@
         "line-join": "round"
       },
       "paint": {
-        "line-color": "#f08bb4",
+        "line-color": "#ff5fa2",
         "line-width": [
           "interpolate",
           [
@@ -1378,8 +1464,8 @@
       "source-layer": "building",
       "minzoom": 13.5,
       "paint": {
-        "fill-color": "#7586ae",
-        "fill-outline-color": "#5e6e96",
+        "fill-color": "#5d6c9c",
+        "fill-outline-color": "#4b5986",
         "fill-opacity": [
           "interpolate",
           [
@@ -1482,7 +1568,7 @@
         "text-max-width": 6
       },
       "paint": {
-        "text-color": "#8f98d8",
+        "text-color": "#a3adf0",
         "text-halo-color": "#1a1f4a",
         "text-halo-width": 1
       }
@@ -1529,7 +1615,7 @@
         "text-letter-spacing": 0.1
       },
       "paint": {
-        "text-color": "#8f98d8",
+        "text-color": "#a3adf0",
         "text-halo-color": "#1a1f4a",
         "text-halo-width": 1
       }
