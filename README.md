@@ -47,7 +47,7 @@ That is all: the style brings its own tiles (OpenFreeMap), fonts and icon sprite
 Blip is not on npm yet. Install it from GitHub, pinned to a tag:
 
 ```sh
-npm install github:nembal/blip#v0.3.0 maplibre-gl
+npm install github:nembal/blip#v0.4.0 maplibre-gl
 ```
 
 ```js
@@ -55,7 +55,7 @@ import { createStyle } from 'blip-map-style'
 const map = new maplibregl.Map({ container: 'map', style: createStyle({ palette: 'night', pois: 'all' }) })
 ```
 
-The package exports `createStyle`, `palettes` and `PALETTE_KEYS` from the root, plus `blip-map-style/overlays`, `blip-map-style/player-marker`, `blip-map-style/player-marker.css`, `blip-map-style/interact`, `blip-map-style/interact.css` and every built file under `blip-map-style/dist/*`. MapLibre GL JS (5 or newer) is a peer dependency; Blip never imports it at runtime. TypeScript declarations ship beside each module (`src/*.d.ts`, wired through the `types` export conditions); `createStyle()` returns maplibre-gl's `StyleSpecification`, so it passes to `new Map({ style })` and `setStyle()` without a cast.
+The package exports `createStyle`, `palettes` and `PALETTE_KEYS` from the root, plus `blip-map-style/overlays`, `blip-map-style/player-marker`, `blip-map-style/player-marker.css`, `blip-map-style/interact`, `blip-map-style/interact.css`, `blip-map-style/details` and every built file under `blip-map-style/dist/*`. MapLibre GL JS (5 or newer) is a peer dependency; Blip never imports it at runtime. TypeScript declarations ship beside each module (`src/*.d.ts`, wired through the `types` export conditions); `createStyle()` returns maplibre-gl's `StyleSpecification`, so it passes to `new Map({ style })` and `setStyle()` without a cast.
 
 ## `createStyle(options)`
 
@@ -166,11 +166,18 @@ locateButton.addEventListener('click', async () => {
 - `start()` resolves `true` once location is on, and `false` if it fails or `stop()` runs first. Call it from a user tap: iOS only grants compass access inside a gesture.
 - Geolocation needs HTTPS (or `localhost`); on plain HTTP `start()` resolves `false` with `'insecure'`.
 - `stop()` removes the marker and its listeners (a later `'denied'` error does the same), `recenter()` turns `follow` back on, `getPosition()` returns the last `{ lng, lat, accuracy, heading }` or `null`.
-- Restyle it with CSS custom properties, set on `:root`, the map container or any other ancestor: `--blip-player-fill`, `--blip-player-ink`, `--blip-player-accent`. The `.blip-locate` class gives you the round locate button used in the demo.
+- Restyle it with CSS custom properties, set on `:root`, the map container or any other ancestor: `--blip-player-fill`, `--blip-player-ink`, `--blip-player-accent`.
+- **A locate button.** `.blip-locate` is a round 48 px icon button. Add `.blip-locate--pill` for a pill with an icon and a text label, at least 44 px tall, which says what it does (the demo uses it):
+
+  ```html
+  <button class="blip-locate blip-locate--pill"><svg>…</svg><span>Locate me</span></button>
+  ```
+
+  The demo changes the label with the state: "Locate me" (off), "Locating…" (waiting for the first fix), "Following" and "Recenter" (after a drag), and shows a small toast for each `onError` reason (`denied`, `insecure`, `unavailable`). See [`demo/index.html`](demo/index.html).
 
 ## Tap and pins
 
-Makes the map feel alive: hover a badge to see its name, click or tap it for a game-style card (name, category, "Open in Google Maps"), and drop pins with a right-click or, on touch, a long-press. Optional, and nothing changes until you call it.
+Makes the map feel alive: hover a badge to see its name, click or tap it for a game-style card (name, category, "Open in" Apple Maps, Google Maps or OpenStreetMap, and optionally a photo, summary and opening hours), and drop pins with a right-click or, on touch, a long-press. Optional, and nothing changes until you call it.
 
 ```js
 import * as maplibregl from 'maplibre-gl'
@@ -178,6 +185,8 @@ import { enableInteraction } from 'blip-map-style/interact'
 import 'blip-map-style/interact.css' // or a <link> to src/interact.css
 
 const ui = enableInteraction(maplibregl, map, {
+  links: ['apple', 'google', 'osm'], // the default
+  details: true, // opt in: photo, summary, hours, website from OpenStreetMap and Wikipedia
   onSelect: ({ name, category, lng, lat }) => {},
   onPin: (pin) => console.log(pin.lng, pin.lat), // pin.remove() takes it away
 })
@@ -189,25 +198,58 @@ ui.clearPins(); ui.close(); ui.destroy()
 |--------|------|---------|--------------|
 | `layers` | readonly string[] | `['poi-transit', 'poi-general']` | Layer ids that get a pointer and a card. Missing layers are fine (e.g. `pois: 'none'`): they never fire. Add highlight layers such as `'hl-street-core'` and `'hl-area-fill'` to make highlights tappable; their cards show the feature's `title`. The first listed layer wins when one tap hits two. |
 | `hoverNames` | boolean | `true` | With a mouse or pen (`(hover: hover) and (pointer: fine)`), hovering a named feature shows its name in a small tag above it; clicking swaps the tag for the card. Never on touch, where a tap opens the card straight away. The pointer cursor appears only over features with a name. |
-| `pins` | boolean | `true` | Right-click (desktop) and long-press (touch) drop a pin and open its card: coordinates, "Open in Google Maps" and "Remove pin". This works anywhere, on a badge too: a right-click or long-press on a badge drops a pin there rather than opening the badge's card. Tap a pin to reopen its card. Pins live in memory only; `dropPin()` adds one without opening a card. |
-| `linkFor` | `({ name?, lng, lat }) => string` | Google Maps (below) | Builds the card's link; `name` is absent for pins. |
+| `pins` | boolean | `true` | Right-click (desktop) and long-press (touch) drop a pin and open its card: coordinates, the "Open in" row and "Remove pin". This works anywhere, on a badge too: a right-click or long-press on a badge drops a pin there rather than opening the badge's card. Tap a pin to reopen its card. Pins live in memory only; `dropPin()` adds one without opening a card. |
+| `links` | array of `'apple'` \| `'google'` \| `'osm'` \| `{ label, href }` | `['apple', 'google', 'osm']` | The card's "Open in" row, in this order. `href` is `({ name?, lng, lat }) => string` (`name` is absent for pins). `[]` shows no row. An unknown name throws when you call `enableInteraction`. |
+| `details` | `false` \| `true` \| options \| `(info, signal) => Promise<Details \| null>` | `false` | Fills a badge's card with a photo, a short summary, opening hours, cuisine, phone and website, fetched when the card opens. See [Card details](#card-details). Off by default: no third-party requests unless you opt in. |
+| `linkFor` | `({ name?, lng, lat }) => string` | none | **Deprecated** since 0.4.0: use `links`. When given, it replaces the Google Maps link's URL. |
 | `onSelect` | `(info) => void` | none | Called when a card opens, with `{ name, category, icon, lng, lat, layer, properties }`. |
 | `onPin` | `(pin) => void` | none | Called with each new pin, `{ lng, lat, remove() }`. |
 | `cardPadding` | `{ top, right, bottom, left }` (px) | 12 on each side | How far cards keep from the map edges: near an edge the card flips to the other side of its point, and if it would still poke into the margin the map pans a little to make room. Pass your controls' size so cards never sit under them, e.g. `{ top: 64, right: 76, bottom: 160 }`. |
 | `iconBase` | string (URL) | the style's `metadata['blip:base']` + `icons/` | Where the card's badge SVG comes from. `createStyle` records its resolved `base`, so this works without setup; for a style without it the card has no badge image. |
 
-- **Link format.** With a name: `https://www.google.com/maps/search/<name>/@<lat>,<lng>,17z` (the name URI-encoded, so `&`, spaces and Thai are safe); without one: `https://www.google.com/maps/search/?api=1&query=<lat>,<lng>`. Coordinates are rounded to 6 decimals. Links open in a new tab with `rel="noopener"`.
+- **Links.** The row shows equal buttons, at least 44 px tall, wrapping to a second row on a narrow card. Blip is an OpenStreetMap kit, so no single company's app is the default. The builders are exported as `linkBuilders` (`{ apple, google, osm }`) for reuse. Coordinates are wrapped to [-180, 180) and rounded to 6 decimals; names are URI-encoded, so `&`, spaces and Thai are safe. Links open in a new tab with `rel="noopener"`.
+
+  | Name | Label | URL |
+  |------|-------|-----|
+  | `apple` | Apple Maps | `https://maps.apple.com/?ll=<lat>,<lng>&q=<name>` (`Dropped pin` for a pin) |
+  | `google` | Google Maps | with a name `https://www.google.com/maps/search/<name>/@<lat>,<lng>,17z`, without `https://www.google.com/maps/search/?api=1&query=<lat>,<lng>` |
+  | `osm` | OpenStreetMap | `https://www.openstreetmap.org/?mlat=<lat>&mlon=<lng>#map=18/<lat>/<lng>` |
+  | `{ label, href }` | your label | whatever `href(info)` returns |
 - **Names** come from `name:en`, then `name:latin`, then `title`; a feature with none of them opens no card. The category is the POI subclass or class (`subway` → "Subway", `place_of_worship` → "Place of worship").
 - **Security.** Names come from OpenStreetMap, so they are untrusted. Every card is built with DOM calls and `textContent`, never HTML strings (MapLibre's `Popup.setHTML` does not sanitize).
 - **Long-press needs maplibre-gl 6.11 or newer**, which fires `contextmenu` for a touch long-press; on older versions only right-click drops pins.
 - Escape closes the card (unless the key was already handled, or typed in a text field outside the map) and focus goes back to the map, and only one card is open at a time. The handlers belong to the map, not the style, so they keep working after `setStyle`. `destroy()` removes every handler, the card and the pins, and restores the cursor.
 - Restyle with CSS custom properties on `:root` or any ancestor: `--blip-card-bg`, `--blip-card-title`, `--blip-card-text`, `--blip-card-ink`, `--blip-card-accent`, `--blip-card-button`, `--blip-card-pin`, `--blip-card-font`. The hover tag is `.blip-tag`, the pin `.blip-pin`. Buttons are at least 44 px tall, and the open animation is off under `prefers-reduced-motion`.
 
+### Card details
+
+With `details` on, tapping a badge opens its card at once with a "Loading details…" line, then fills it in place: a photo on top, a summary of up to four lines, and small rows for hours (the raw OSM `opening_hours` value), cuisine, phone (a `tel:` link) and website (shown as its host name). If nothing is found the loading line goes and the card stays as it was. Cards for pins and for highlights never fetch.
+
+```js
+enableInteraction(maplibregl, map, { details: true })
+enableInteraction(maplibregl, map, { details: { wikipedia: false, timeoutMs: 4000 } })
+enableInteraction(maplibregl, map, { details: async ({ name, lng, lat }, signal) => myApi(name, { signal }) }) // same renderer
+```
+
+| Option | Default | What it does |
+|--------|---------|--------------|
+| `osm` | `true` | Look the badge up in OpenStreetMap through the [Overpass API](https://overpass-api.de): the element named like the badge (`name`, `name:en` or `name:latin`, compared without case, punctuation or spaces) within 40 m. Gives hours, website, cuisine, phone and its `wikipedia` tag. |
+| `wikipedia` | `true` | A summary and photo from Wikipedia: the article in the OSM `wikipedia` tag (followed through its language links when it is in another language), else a [geosearch](https://www.mediawiki.org/wiki/Extension:GeoData) within 150 m for an article titled like the badge, or containing its name (names of 4 or more characters, so "Siam" finds "Siam BTS station"). Disambiguation pages are skipped. |
+| `lang` | `'en'` | Wikipedia language. |
+| `overpassUrl` | `'https://overpass-api.de/api/interpreter'` | Another Overpass instance, e.g. your own. The public one is shared and often busy. |
+| `timeoutMs` | `6000` | Each request is aborted after this long. |
+
+- **Privacy.** With `details` on, tapping a badge sends its name and coordinates to the Overpass API and to Wikipedia (and the photo loads from Wikimedia). Nothing is sent until a badge is tapped, and nothing at all with `details: false`, the default.
+- **Attribution.** The card ends with a credit line for each source it shows: "Summary & photo: Wikipedia (CC BY-SA)" linking to the article, and "Details: © OpenStreetMap contributors" linking to the [OSM copyright page](https://www.openstreetmap.org/copyright). Keep them.
+- **Safety.** All of it is third-party text: it is set with `textContent`. Links are kept only when they parse as `http:` or `https:` (a website without a scheme gets `https://`; `javascript:`, `data:` and the rest are dropped); photos only from `https:` hosts under `wikimedia.org`; the `tel:` link keeps only `+` and digits. The same checks apply to what a custom function returns.
+- **Robustness.** Closing the card, or opening another, aborts its requests and nothing is written into a closed card. Errors, timeouts and malformed answers count as "nothing found" (one `console.debug` line at most). Results, including "nothing found", are cached per place for the life of the interaction; failed lookups are retried the next time the card opens.
+- **`fetchPlaceDetails(info, options, signal)`** from `blip-map-style/details` is the built-in fetcher on its own: it resolves `{ photo?, summary?, openingHours?, website?, cuisine?, phone? }` or `null`, and never rejects for network trouble. The module also exports its helpers (`namesMatch`, `safeHttpUrl`, `safePhotoUrl`, `telHref`, `trimSummary`).
+
 ## Self-hosting
 
 The hosted URLs follow the `main` branch. For a fixed version, or to serve everything yourself:
 
-- **Pin a version** with a CDN copy of a tag: `createStyle({ base: 'https://cdn.jsdelivr.net/gh/nembal/blip@v0.3.0/dist/' })`.
+- **Pin a version** with a CDN copy of a tag: `createStyle({ base: 'https://cdn.jsdelivr.net/gh/nembal/blip@v0.4.0/dist/' })`.
 - **Serve it yourself:** copy `dist/` (at least `fonts/` and `sprites/`) to your server and pass its URL as `base`, e.g. `createStyle({ base: 'https://example.com/maps/blip/' })`. In the browser a path such as `createStyle({ base: '/maps/blip/' })` also works: Blip resolves it against the page, because MapLibre rejects relative sprite URLs. When the style is built on the server (SSR), pass the absolute URL. `dist/` holds the two styles, `fonts/` (glyph PBFs plus the Nunito licence `OFL.txt`), `sprites/` and `icons/` (with `LICENSE.txt`, the Phosphor MIT notice). Copy the licence files along with the glyphs and icons.
 - **Use a static style file:** take `dist/blip-day.json` and change its `glyphs` and `sprite` URLs to your copy.
 - **Other tiles:** pass `tiles` with any TileJSON URL in the OpenMapTiles schema (MapTiler, your own Planetiler build, ...). Blip then drops its OpenFreeMap credit and MapLibre shows the attribution from your provider's TileJSON; if the TileJSON has none, or you need different wording, pass it as `attribution`. Keep the attribution your provider requires.
@@ -235,7 +277,7 @@ node scripts/shots.mjs  # 40-frame screenshot matrix (needs agent-browser) -> sh
 - `dist/` is committed so the package works from Git and from GitHub Pages without a build. After changing `src/`, `icons/` or the palettes, run `npm run build` and commit `dist/`; a test fails if the committed `dist/` differs from a fresh build (`sharp` is pinned to an exact version so the sprite PNGs rebuild byte-identically).
 - Every colour lives in [`src/palettes.mjs`](src/palettes.mjs) or [`icons/families.mjs`](icons/families.mjs); keep hex values out of the layer code.
 - **Rebuilding the glyphs** is only needed when the font changes, and is not part of `npm run build`. Install the tool with `cargo install build_pbf_glyphs`, put the TTFs in `fonts/`, then run `scripts/build-glyphs.sh`. The Black, Bold and Bold Italic TTFs were instanced from the Nunito variable font with [fonttools](https://github.com/fonttools/fonttools) (`fonttools varLib.instancer`).
-- The demo query string opens any view, e.g. `demo/?style=night&c=139.7671,35.6812&z=15&pois=all&3d=1&highlights=1`; `ui=0` hides the controls.
+- The demo query string opens any view, e.g. `demo/?style=night&c=139.7671,35.6812&z=15&pois=all&3d=1&highlights=1`; `ui=0` hides the controls, `overpass=<url>` uses another Overpass instance for card details.
 
 ## Credits and licences
 
@@ -247,5 +289,6 @@ node scripts/shots.mjs  # 40-frame screenshot matrix (needs agent-browser) -> sh
 - **Tile schema**: © [OpenMapTiles](https://www.openmaptiles.org/), CC-BY 4.0.
 - **Tiles**: [OpenFreeMap](https://openfreemap.org).
 - **Renderer**: [MapLibre GL JS](https://maplibre.org), BSD-3-Clause (a peer dependency, not bundled).
+- **Card details** (opt-in, fetched at runtime, not bundled): OpenStreetMap data through the Overpass API, ODbL 1.0; Wikipedia text, CC BY-SA 4.0, with images under their own Wikimedia Commons licences.
 
 Each style generated with the default tiles carries the attribution `OpenFreeMap © OpenMapTiles Data from OpenStreetMap`; keep MapLibre's attribution control visible. Full licence texts and details are in [NOTICE.md](NOTICE.md).

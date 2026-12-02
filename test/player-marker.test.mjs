@@ -259,3 +259,13 @@ test('the CSS fallbacks equal the player palette and no rule declares the proper
   // Declaring them on .blip-player would shadow overrides set on :root or an ancestor.
   assert.doesNotMatch(css, /--blip-player-\w+\s*:/)
 })
+
+test('player-marker.css has a pill locate button at least 44 px tall, and keeps the round one', async () => {
+  const { readFileSync } = await import('node:fs')
+  const css = readFileSync(new URL('../src/player-marker.css', import.meta.url), 'utf8')
+  const pill = css.match(/\.blip-locate--pill\s*\{([^}]*)\}/)
+  assert.ok(pill, '.blip-locate--pill rule')
+  assert.match(pill[1], /min-height:\s*(4[4-9]|[5-9]\d)px/)
+  assert.match(pill[1], /border-radius:\s*999px/)
+  assert.match(css, /\.blip-locate\s*\{[^}]*width:\s*48px/)
+})

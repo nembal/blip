@@ -45,3 +45,16 @@
   background: var(--blip-player-fill, #ffffff); color: var(--blip-player-ink, #1c1b2e);
   display: grid; place-items: center; cursor: pointer; padding: 0;
 }
+/* The pill variant: icon plus a text label ("Locate me"), at least 44 px tall.
+   Add both classes: class="blip-locate blip-locate--pill". */
+.blip-locate--pill {
+  width: auto; height: auto;
+  min-height: 48px;
+  display: inline-flex; align-items: center; gap: 8px;
+  padding: 0 18px 0 12px;
+  border-radius: 999px;
+  font: inherit; font-weight: 700; line-height: 1;
+  white-space: nowrap;
+}
+.blip-locate--pill svg { flex: none; }
+.blip-locate:focus-visible { outline: 3px solid var(--blip-player-accent, #3d8bff); outline-offset: 2px; }

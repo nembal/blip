@@ -21,14 +21,29 @@
   .panel select, .panel button { border: 0; border-radius: 999px; padding: 6px 12px; color: var(--ink);
                                  background: var(--panel-2); cursor: pointer; font-weight: 600; }
   .panel button[aria-pressed="true"] { background: #fff; color: var(--panel); }
-  .bar { position: absolute; right: 16px; bottom: 28px; display: flex; gap: 4px; padding: 4px;
+  .bar { position: absolute; right: 16px; bottom: 36px; display: flex; gap: 4px; padding: 4px;
          border-radius: 999px; background: var(--panel-2); }
-  .bar button { border: 0; border-radius: 999px; padding: 8px 16px; font-weight: 600;
+  .bar button { min-height: 40px; border: 0; border-radius: 999px; padding: 8px 16px; font-weight: 600;
                 color: #fff; background: transparent; cursor: pointer; }
   .bar button[aria-pressed="true"] { background: #fff; color: var(--panel); }
-  .locate { position: absolute; right: 16px; bottom: 92px; }
+  /* The locate pill (.blip-locate--pill from player-marker.css) in the Day/Night bar's colours, above it. */
+  .locate { position: absolute; right: 16px; bottom: 96px; min-height: 48px; border: 0;
+            background: var(--panel-2); color: #fff; font-weight: 600; }
+  .locate:hover { background: #7d4a84; }
+  .locate[data-state="following"] { background: #fff; color: var(--panel); }
+  .locate[data-state="waiting"] svg { animation: locate-spin 1.2s linear infinite; }
+  @keyframes locate-spin { to { transform: rotate(360deg); } }
+  @media (prefers-reduced-motion: reduce) { .locate[data-state="waiting"] svg { animation: none; } }
+  /* Location errors: a small toast just above the pill. The live region stays in the page; only its box comes and goes. */
+  .toast { position: absolute; right: 16px; bottom: 156px; max-width: min(300px, calc(100% - 32px)); }
+  .toast__box { display: flex; align-items: center; gap: 4px; padding: 6px 4px 6px 14px; border-radius: 16px;
+                background: var(--panel); color: #fff; font-size: 13px; font-weight: 600; line-height: 1.3;
+                box-shadow: 0 3px 0 rgba(20, 12, 24, 0.5); }
+  .toast__box button { flex: none; width: 32px; height: 32px; border: 0; border-radius: 50%; padding: 0;
+                       background: transparent; color: var(--soft); font-size: 18px; line-height: 1; cursor: pointer; }
+  .toast__box button:hover { background: var(--panel-2); color: #fff; }
   /* The attribution wraps to two lines on phones: keep the controls above it. */
-  @media (max-width: 600px) { .bar { bottom: 56px; } .locate { bottom: 120px; } }
+  @media (max-width: 600px) { .bar { bottom: 56px; } .locate { bottom: 116px; } .toast { bottom: 176px; } }
   .hint { position: absolute; left: 12px; bottom: 28px; display: flex; align-items: center; gap: 4px;
           max-width: calc(100% - 200px); padding: 4px 4px 4px 14px; border-radius: 999px;
           background: var(--panel); color: var(--soft); font-size: 13px; font-weight: 600; }
@@ -38,7 +53,7 @@
   .hint[hidden] { display: none; }
   /* Phones: under the toolbar, where it has the full width (its top is set from the toolbar's height). */
   @media (max-width: 600px) { .hint { bottom: auto; top: 112px; max-width: calc(100% - 64px); font-size: 12.5px; } }
-  body.no-ui .panel, body.no-ui .bar, body.no-ui .locate, body.no-ui .hint, body.no-ui .maplibregl-ctrl-top-right { display: none; }
+  body.no-ui .panel, body.no-ui .bar, body.no-ui .locate, body.no-ui .toast, body.no-ui .hint, body.no-ui .maplibregl-ctrl-top-right { display: none; }
   dialog { width: min(760px, calc(100% - 32px)); max-height: calc(100% - 48px); border: 0; border-radius: 18px;
            padding: 0; background: var(--panel); color: var(--ink); }
   dialog::backdrop { background: rgba(20, 12, 24, 0.55); }
@@ -77,16 +92,18 @@
   <button id="icons-open">Icons</button>
 </div>
 
-<button class="blip-locate locate" aria-label="Locate me" title="Locate me">
-  <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="5"/><path d="M12 1v5M12 18v5M1 12h5M18 12h5"/></svg>
+<button class="blip-locate blip-locate--pill locate" data-state="idle">
+  <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="5"/><path d="M12 1v5M12 18v5M1 12h5M18 12h5"/></svg>
+  <span class="locate__label">Locate me</span>
 </button>
+<div class="toast" id="locate-toast" role="status" aria-live="polite"></div>
 <div class="bar">
   <button data-style="day" aria-pressed="true">Day</button>
   <button data-style="night" aria-pressed="false">Night</button>
 </div>
 
 <div class="hint" id="hint" role="note">
-  <span id="hint-text">Hover for names · click for details · right-click to drop a pin</span>
+  <span id="hint-text">Hover for names · click for details · right-click to drop a pin · Locate me to see yourself</span>
   <button id="hint-close" aria-label="Dismiss hint" title="Dismiss">×</button>
 </div>
 
@@ -111,7 +128,9 @@
   //   ?highlights=1        adds demo/sample-highlights.geojson (a glowing street, a tinted area)
   //   ?gallery=1           opens the icon gallery
   //   ?ui=0                hides the controls (clean screenshots)
-  //   ?fakegeo=lng,lat,heading  test-only: fakes geolocation and a compass for the player marker
+  //   ?overpass=URL        another Overpass API instance for card details (default overpass-api.de)
+  //   ?fakegeo=lng,lat,heading[,delayMs]  test-only: fakes geolocation and a compass for the player marker
+  //   ?fakegeo=denied|unavailable          test-only: fakes a location error
   const q = new URLSearchParams(location.search)
   const state = {
     palette: q.get('style') === 'night' ? 'night' : 'day',
@@ -180,16 +199,30 @@
   const hint = document.getElementById('hint')
   const hideHint = () => { hint.hidden = true }
   const phone = matchMedia('(max-width: 600px)').matches
-  // cardPadding keeps cards clear of the toolbar (top) and the locate button and
-  // Day/Night bar (bottom right): near them the card flips to the other side.
+  // cardPadding keeps cards clear of the toolbar (top), the zoom buttons (top
+  // right) and the locate pill and Day/Night bar (bottom right): near them the
+  // card flips to the other side, or the map pans a little. Measured from the
+  // controls, so it follows the CSS above; the fallback is the 390 x 844 layout.
+  const gap = 12
+  const measured = () => {
+    const box = document.getElementById('map').getBoundingClientRect()
+    const panel = document.querySelector('.panel').getBoundingClientRect()
+    const low = Math.min(...['.locate', '.bar'].map((s) => document.querySelector(s).getBoundingClientRect().top))
+    if (!box.height || !panel.height || !Number.isFinite(low)) return null
+    return { top: Math.round(panel.bottom - box.top + gap), right: 76, bottom: Math.round(box.bottom - low + gap), left: gap }
+  }
   const ui = enableInteraction(maplibregl, map, {
     layers: ['poi-transit', 'poi-general', ...(q.get('highlights') === '1' ? ['hl-street-core', 'hl-area-fill'] : [])],
-    cardPadding: phone ? { top: 110, right: 76, bottom: 190, left: 12 } : { top: 64, right: 76, bottom: 160, left: 12 },
+    cardPadding: (document.body.classList.contains('no-ui') ? null : measured()) ??
+      (phone ? { top: 110, right: 76, bottom: 188, left: gap } : { top: 64, right: 76, bottom: 156, left: gap }),
+    // Photos, summaries, hours and websites from OpenStreetMap and Wikipedia, fetched on tap.
+    // ?overpass=URL points the OpenStreetMap lookup at another Overpass instance.
+    details: q.has('overpass') ? { overpassUrl: q.get('overpass') } : true,
     onSelect: hideHint,
     onPin: hideHint,
   })
   map.once('dragstart', hideHint)
-  if (matchMedia('(pointer: coarse)').matches) document.getElementById('hint-text').textContent = 'Tap a badge · long-press to drop a pin'
+  if (matchMedia('(pointer: coarse)').matches) document.getElementById('hint-text').textContent = 'Tap a badge · long-press to drop a pin · Locate me to see yourself'
   const placeHint = () => {
     if (!phone) return
     hint.style.top = `${document.querySelector('.panel').getBoundingClientRect().bottom + 8}px`
@@ -245,18 +278,65 @@
   // ?fakegeo stubs navigator.geolocation and dispatches a deviceorientation event,
   // so a headless browser can show the marker.
   if (q.has('fakegeo')) {
-    const [glng, glat, ghead = 0] = q.get('fakegeo').split(',').map(Number)
+    const fake = q.get('fakegeo')
+    const code = { denied: 1, unavailable: 2 }[fake]
+    const [glng, glat, ghead = 0, delay = 50] = fake.split(',').map(Number)
     Object.defineProperty(navigator, 'geolocation', { configurable: true, value: {
-      watchPosition: (ok) => {
-        setTimeout(() => ok({ coords: { longitude: glng, latitude: glat, accuracy: 60, heading: null } }), 50)
-        setTimeout(() => window.dispatchEvent(Object.assign(new Event('deviceorientation'), { alpha: 360 - ghead, absolute: true })), 100)
+      watchPosition: (ok, fail) => {
+        if (code) { setTimeout(() => fail({ code }), 300); return 1 }
+        setTimeout(() => ok({ coords: { longitude: glng, latitude: glat, accuracy: 60, heading: null } }), delay)
+        setTimeout(() => window.dispatchEvent(Object.assign(new Event('deviceorientation'), { alpha: 360 - ghead, absolute: true })), delay + 50)
         return 1 },
       clearWatch() {} } })
   }
-  const player = createPlayerMarker(maplibregl, map, { follow: true, onError: (r) => console.warn('locate:', r) })
-  document.querySelector('.locate').addEventListener('click', async () => {
-    if (await player.start()) player.recenter()
+
+  // The locate pill says what it will do: "Locate me" (off), "Locating…"
+  // (waiting for the first fix), "Following" (the map tracks you) and
+  // "Recenter" (you dragged away; a tap brings the map back).
+  const locate = document.querySelector('.locate')
+  const LOCATE_LABELS = { idle: 'Locate me', waiting: 'Locating…', following: 'Following', away: 'Recenter' }
+  let locateState = 'idle'
+  const setLocate = (s) => {
+    locateState = s
+    locate.dataset.state = s
+    locate.querySelector('.locate__label').textContent = LOCATE_LABELS[s]
+  }
+  const toast = document.getElementById('locate-toast')
+  const TOASTS = {
+    denied: 'Location is blocked. Allow it in your browser settings.',
+    insecure: 'Location needs HTTPS.',
+    unavailable: "Location isn't available on this device.",
+  }
+  let toastTimer = null
+  const hideToast = () => { clearTimeout(toastTimer); toast.replaceChildren() }
+  const showToast = (text) => {
+    hideToast()
+    const box = document.createElement('div')
+    box.className = 'toast__box'
+    const msg = document.createElement('span')
+    msg.textContent = text
+    const x = document.createElement('button')
+    x.type = 'button'; x.textContent = '×'; x.setAttribute('aria-label', 'Dismiss'); x.title = 'Dismiss'
+    x.addEventListener('click', hideToast)
+    box.append(msg, x)
+    toast.append(box)
+    toastTimer = setTimeout(hideToast, 10000)
+  }
+  const player = createPlayerMarker(maplibregl, map, {
+    follow: true,
+    onError: (reason) => {
+      showToast(TOASTS[reason] ?? TOASTS.unavailable)
+      if (reason === 'denied') setLocate('idle') // a denial stops the marker
+    },
   })
+  locate.addEventListener('click', async () => {
+    if (locateState === 'waiting') return
+    if (locateState !== 'idle') { player.recenter(); setLocate('following'); return }
+    hideToast()
+    setLocate('waiting')
+    if (await player.start()) { player.recenter(); setLocate('following') } else setLocate('idle')
+  })
+  map.on('dragstart', () => { if (locateState === 'following') setLocate('away') })
   window.map = map
   window.player = player
   window.ui = ui
