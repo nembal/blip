@@ -25,11 +25,12 @@
   import * as maplibregl from '../node_modules/maplibre-gl/dist/maplibre-gl.mjs'
   import { createStyle } from '../src/index.mjs'
   // ?style=night&c=lng,lat&z=13 lets a link (or a screenshot script) open any view.
-  // ?3d=1 builds the style in the page with buildings3d and tilts the camera.
+  // ?3d=1 turns on buildings3d and tilts the camera.
   const q = new URLSearchParams(location.search)
   const threeD = q.get('3d') === '1'
-  const GLYPHS = 'https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf'
-  const styleFor = (name) => (threeD ? createStyle({ palette: name, buildings3d: true, glyphs: GLYPHS }) : `../dist/blip-${name}.json`)
+  // Built at runtime with base pointing at the local dist/, so fonts and the sprite come from this repo.
+  const base = new URL('../dist/', location.href).href
+  const styleFor = (name) => createStyle({ palette: name, base, buildings3d: threeD })
   let current = q.get('style') === 'night' ? 'night' : 'day'
   const center = (q.get('c') || '100.5018,13.7563').split(',').map(Number)
   const map = new maplibregl.Map({

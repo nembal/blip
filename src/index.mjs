@@ -27,7 +27,6 @@ export function createStyle({
   tiles = 'https://tiles.openfreemap.org/planet',
   pois = 'transit',
   buildings3d = false,
-  glyphs, // internal: full URL template override, removed once fonts ship
 } = {}) {
   const [name, p] = resolvePalette(palette)
   if (!POIS.includes(pois)) throw new Error(`Unknown pois value "${pois}" (expected ${POIS.join(', ')})`)
@@ -38,7 +37,7 @@ export function createStyle({
     name: `Blip ${name[0].toUpperCase()}${name.slice(1)}`,
     metadata: { 'blip:palette': name },
     sources: { openmaptiles: { type: 'vector', url: tiles, attribution: ATTRIBUTION } },
-    glyphs: glyphs ?? `${root}fonts/{fontstack}/{range}.pbf`,
+    glyphs: `${root}fonts/{fontstack}/{range}.pbf`,
     sprite: `${root}sprites/blip`,
     layers: layers(p, { pois, buildings3d }),
   }

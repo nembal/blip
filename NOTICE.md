@@ -29,3 +29,14 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
+
+## Nunito
+
+The label glyphs in `dist/fonts/` are generated from the Nunito typeface
+(https://github.com/googlefonts/nunito), used under the SIL Open Font License 1.1.
+The static Black and Bold instances were cut from the upstream variable fonts. The
+full licence is in `fonts/OFL.txt` and `dist/fonts/OFL.txt`.
+
+```
+Copyright 2014 The Nunito Project Authors (https://github.com/googlefonts/nunito)
+```

@@ -11,7 +11,7 @@
       "attribution": "<a href=\"https://openfreemap.org\" target=\"_blank\">OpenFreeMap</a> <a href=\"https://www.openmaptiles.org/\" target=\"_blank\">&copy; OpenMapTiles</a> Data from <a href=\"https://www.openstreetmap.org/copyright\" target=\"_blank\">OpenStreetMap</a>"
     }
   },
-  "glyphs": "https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf",
+  "glyphs": "https://nembal.github.io/blip/dist/fonts/{fontstack}/{range}.pbf",
   "sprite": "https://nembal.github.io/blip/dist/sprites/blip",
   "layers": [
     {
@@ -1537,10 +1537,6 @@
           "coalesce",
           [
             "get",
-            "name_en"
-          ],
-          [
-            "get",
             "name:en"
           ],
           [
@@ -1549,7 +1545,7 @@
           ]
         ],
         "text-font": [
-          "Noto Sans Italic"
+          "Nunito Bold Italic"
         ],
         "text-size": [
           "interpolate",
@@ -1597,10 +1593,6 @@
           "coalesce",
           [
             "get",
-            "name_en"
-          ],
-          [
-            "get",
             "name:en"
           ],
           [
@@ -1609,7 +1601,7 @@
           ]
         ],
         "text-font": [
-          "Noto Sans Italic"
+          "Nunito Bold Italic"
         ],
         "text-size": 12,
         "text-letter-spacing": 0.1
@@ -1656,10 +1648,6 @@
           "coalesce",
           [
             "get",
-            "name_en"
-          ],
-          [
-            "get",
             "name:en"
           ],
           [
@@ -1668,7 +1656,7 @@
           ]
         ],
         "text-font": [
-          "Noto Sans Regular"
+          "Nunito Bold"
         ],
         "text-size": [
           "interpolate",
@@ -1716,10 +1704,6 @@
           "coalesce",
           [
             "get",
-            "name_en"
-          ],
-          [
-            "get",
             "name:en"
           ],
           [
@@ -1728,7 +1712,7 @@
           ]
         ],
         "text-font": [
-          "Noto Sans Bold"
+          "Nunito Black"
         ],
         "text-size": [
           "interpolate",
@@ -1801,10 +1785,6 @@
           "coalesce",
           [
             "get",
-            "name_en"
-          ],
-          [
-            "get",
             "name:en"
           ],
           [
@@ -1813,7 +1793,7 @@
           ]
         ],
         "text-font": [
-          "Noto Sans Bold"
+          "Nunito Black"
         ],
         "text-size": [
           "interpolate",
@@ -1885,10 +1865,6 @@
           "coalesce",
           [
             "get",
-            "name_en"
-          ],
-          [
-            "get",
             "name:en"
           ],
           [
@@ -1897,7 +1873,7 @@
           ]
         ],
         "text-font": [
-          "Noto Sans Bold"
+          "Nunito Black"
         ],
         "text-size": [
           "interpolate",
@@ -1970,10 +1946,6 @@
           "coalesce",
           [
             "get",
-            "name_en"
-          ],
-          [
-            "get",
             "name:en"
           ],
           [
@@ -1982,7 +1954,7 @@
           ]
         ],
         "text-font": [
-          "Noto Sans Bold"
+          "Nunito Black"
         ],
         "text-size": [
           "interpolate",
@@ -2055,10 +2027,6 @@
           "coalesce",
           [
             "get",
-            "name_en"
-          ],
-          [
-            "get",
             "name:en"
           ],
           [
@@ -2067,7 +2035,7 @@
           ]
         ],
         "text-font": [
-          "Noto Sans Bold"
+          "Nunito Black"
         ],
         "text-size": [
           "interpolate",
@@ -2139,10 +2107,6 @@
           "coalesce",
           [
             "get",
-            "name_en"
-          ],
-          [
-            "get",
             "name:en"
           ],
           [
@@ -2151,7 +2115,7 @@
           ]
         ],
         "text-font": [
-          "Noto Sans Bold"
+          "Nunito Black"
         ],
         "text-size": [
           "interpolate",

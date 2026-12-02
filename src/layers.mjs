@@ -5,12 +5,13 @@
 const SRC = 'openmaptiles'
 
 // English first, then romanised. Places with only a non-Latin name get no
-// label: the label font is Latin-only and the renderer shapes Thai poorly.
-const NAME = ['coalesce', ['get', 'name_en'], ['get', 'name:en'], ['get', 'name:latin']]
+// label. Never use `name_en` or `name`: OpenMapTiles fills `name_en` with the
+// local-script name when there is no English one, which leaks Thai script.
+const NAME = ['coalesce', ['get', 'name:en'], ['get', 'name:latin']]
 
-const BOLD = ['Noto Sans Bold']
-const REGULAR = ['Noto Sans Regular']
-const ITALIC = ['Noto Sans Italic']
+const BOLD = ['Nunito Black']
+const REGULAR = ['Nunito Bold']
+const ITALIC = ['Nunito Bold Italic']
 
 const isClass = (...classes) => ['match', ['get', 'class'], classes, true, false]
 const notTunnel = ['!=', ['get', 'brunnel'], 'tunnel']
