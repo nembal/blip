@@ -1,6 +1,7 @@
 // The maplibre-gl namespace and map are typed structurally, so this file needs
 // no import from maplibre-gl: pass `maplibregl` and your `Map` as they are.
 
+/** Frozen. */
 export declare const DEFAULT_LAYERS: readonly ['poi-transit', 'poi-general']
 
 export interface LngLatLike {
@@ -39,10 +40,14 @@ export interface PinHandle {
 }
 
 export interface InteractionOptions {
-  /** Interactive layer ids. Default ['poi-transit', 'poi-general']; missing layers are fine. */
-  layers?: string[]
-  /** Right-click and touch long-press drop a pin. Default true. Long-press needs maplibre-gl >= 6.11. */
+  /** Interactive layer ids, first wins when one tap hits two. Default ['poi-transit', 'poi-general']; missing layers are fine. */
+  layers?: readonly string[]
+  /** Right-click and touch long-press drop a pin and open its card. Default true. Long-press needs maplibre-gl >= 6.11. */
   pins?: boolean
+  /** On a mouse or pen ((hover: hover) and (pointer: fine)), hovering a named feature shows its name in a tag. Default true; never on touch. */
+  hoverNames?: boolean
+  /** Popup positioning padding: the card flips its anchor, and if it still pokes into this margin the map pans a little, so cards stay clear of your controls. Default 12 px on each side. */
+  cardPadding?: { top?: number; right?: number; bottom?: number; left?: number }
   /** Builds the card's map link. Default: a Google Maps search (see googleMapsLink). */
   linkFor?: (info: LinkInfo) => string
   onSelect?: (info: SelectInfo) => void
@@ -54,7 +59,8 @@ export interface InteractionOptions {
 export interface Interaction {
   /** Removes every handler, the open card and all pins, and restores the cursor. */
   destroy(): void
-  dropPin(lngLat: LngLatLike): PinHandle
+  /** Adds a pin (no card opens). After destroy() it does nothing and returns null. */
+  dropPin(lngLat: LngLatLike): PinHandle | null
   clearPins(): void
   /** Closes the open card, if any. */
   close(): void
@@ -67,12 +73,18 @@ export interface MaplibreLike {
     maxWidth: string
     closeButton: boolean
     focusAfterOpen: boolean
+    closeOnClick?: boolean
+    anchor?: 'bottom'
     offset?: number
+    padding?: { top?: number; right?: number; bottom?: number; left?: number }
   }) => {
     setLngLat(lngLat: [number, number]): any
     setDOMContent(node: Node): any
+    setOffset(offset: number): any
     addTo(map: any): any
     on(type: 'close', listener: () => void): any
+    isOpen(): boolean
+    getElement(): HTMLElement
     remove(): any
   }
   Marker: new (options: { element: HTMLElement; anchor: 'bottom' }) => {
@@ -86,7 +98,9 @@ export interface MaplibreLike {
 export interface MapLike {
   on(type: string, layerOrListener: string | ((e: any) => void), listener?: (e: any) => void): any
   off(type: string, layerOrListener: string | ((e: any) => void), listener?: (e: any) => void): any
-  getCanvas(): { style: { cursor: string } }
+  getCanvas(): { style: { cursor: string }; focus?(): void }
+  getContainer(): { contains(node: Node | null): boolean; getBoundingClientRect?(): { left: number; top: number; right: number; bottom: number } }
+  panBy?(offset: [number, number], options?: { duration?: number }): any
   getStyle(): { metadata?: unknown } | undefined
 }
 

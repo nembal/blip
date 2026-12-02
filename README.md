@@ -170,7 +170,7 @@ locateButton.addEventListener('click', async () => {
 
 ## Tap and pins
 
-Makes the map feel alive: a pointer over badges, a game-style card when a badge is tapped (name, category, "Open in Google Maps"), and pins dropped with a right-click or, on touch, a long-press. Optional, and nothing changes until you call it.
+Makes the map feel alive: hover a badge to see its name, click or tap it for a game-style card (name, category, "Open in Google Maps"), and drop pins with a right-click or, on touch, a long-press. Optional, and nothing changes until you call it.
 
 ```js
 import * as maplibregl from 'maplibre-gl'
@@ -181,25 +181,27 @@ const ui = enableInteraction(maplibregl, map, {
   onSelect: ({ name, category, lng, lat }) => {},
   onPin: (pin) => console.log(pin.lng, pin.lat), // pin.remove() takes it away
 })
-ui.dropPin({ lng: 100.5347, lat: 13.7455 }) // returns { lng, lat, remove() }
+ui.dropPin({ lng: 100.5347, lat: 13.7455 }) // returns { lng, lat, remove() }, or null after destroy()
 ui.clearPins(); ui.close(); ui.destroy()
 ```
 
 | Option | Type | Default | What it does |
 |--------|------|---------|--------------|
-| `layers` | string[] | `['poi-transit', 'poi-general']` | Layer ids that get a pointer and a card. Missing layers are fine (e.g. `pois: 'none'`): they never fire. Add highlight layers such as `'hl-street-core'` and `'hl-area-fill'` to make highlights tappable; their cards show the feature's `title`. The first listed layer wins when one tap hits two. |
-| `pins` | boolean | `true` | Right-click (desktop) and long-press (touch) drop a pin. Tap a pin for its card: coordinates, "Open in Google Maps" and "Remove pin". Pins live in memory only. |
+| `layers` | readonly string[] | `['poi-transit', 'poi-general']` | Layer ids that get a pointer and a card. Missing layers are fine (e.g. `pois: 'none'`): they never fire. Add highlight layers such as `'hl-street-core'` and `'hl-area-fill'` to make highlights tappable; their cards show the feature's `title`. The first listed layer wins when one tap hits two. |
+| `hoverNames` | boolean | `true` | With a mouse or pen (`(hover: hover) and (pointer: fine)`), hovering a named feature shows its name in a small tag above it; clicking swaps the tag for the card. Never on touch, where a tap opens the card straight away. The pointer cursor appears only over features with a name. |
+| `pins` | boolean | `true` | Right-click (desktop) and long-press (touch) drop a pin and open its card: coordinates, "Open in Google Maps" and "Remove pin". This works anywhere, on a badge too: a right-click or long-press on a badge drops a pin there rather than opening the badge's card. Tap a pin to reopen its card. Pins live in memory only; `dropPin()` adds one without opening a card. |
 | `linkFor` | `({ name?, lng, lat }) => string` | Google Maps (below) | Builds the card's link; `name` is absent for pins. |
 | `onSelect` | `(info) => void` | none | Called when a card opens, with `{ name, category, icon, lng, lat, layer, properties }`. |
 | `onPin` | `(pin) => void` | none | Called with each new pin, `{ lng, lat, remove() }`. |
+| `cardPadding` | `{ top, right, bottom, left }` (px) | 12 on each side | How far cards keep from the map edges: near an edge the card flips to the other side of its point, and if it would still poke into the margin the map pans a little to make room. Pass your controls' size so cards never sit under them, e.g. `{ top: 64, right: 76, bottom: 160 }`. |
 | `iconBase` | string (URL) | the style's `metadata['blip:base']` + `icons/` | Where the card's badge SVG comes from. `createStyle` records its resolved `base`, so this works without setup; for a style without it the card has no badge image. |
 
 - **Link format.** With a name: `https://www.google.com/maps/search/<name>/@<lat>,<lng>,17z` (the name URI-encoded, so `&`, spaces and Thai are safe); without one: `https://www.google.com/maps/search/?api=1&query=<lat>,<lng>`. Coordinates are rounded to 6 decimals. Links open in a new tab with `rel="noopener"`.
 - **Names** come from `name:en`, then `name:latin`, then `title`; a feature with none of them opens no card. The category is the POI subclass or class (`subway` → "Subway", `place_of_worship` → "Place of worship").
 - **Security.** Names come from OpenStreetMap, so they are untrusted. Every card is built with DOM calls and `textContent`, never HTML strings (MapLibre's `Popup.setHTML` does not sanitize).
 - **Long-press needs maplibre-gl 6.11 or newer**, which fires `contextmenu` for a touch long-press; on older versions only right-click drops pins.
-- Escape closes the card, and only one card is open at a time. The handlers belong to the map, not the style, so they keep working after `setStyle`. `destroy()` removes every handler, the card and the pins, and restores the cursor.
-- Restyle with CSS custom properties on `:root` or any ancestor: `--blip-card-bg`, `--blip-card-title`, `--blip-card-text`, `--blip-card-ink`, `--blip-card-accent`, `--blip-card-button`, `--blip-card-pin`, `--blip-card-font`. Buttons are at least 44 px tall, and the open animation is off under `prefers-reduced-motion`.
+- Escape closes the card (unless the key was already handled, or typed in a text field outside the map) and focus goes back to the map, and only one card is open at a time. The handlers belong to the map, not the style, so they keep working after `setStyle`. `destroy()` removes every handler, the card and the pins, and restores the cursor.
+- Restyle with CSS custom properties on `:root` or any ancestor: `--blip-card-bg`, `--blip-card-title`, `--blip-card-text`, `--blip-card-ink`, `--blip-card-accent`, `--blip-card-button`, `--blip-card-pin`, `--blip-card-font`. The hover tag is `.blip-tag`, the pin `.blip-pin`. Buttons are at least 44 px tall, and the open animation is off under `prefers-reduced-motion`.
 
 ## Self-hosting
 

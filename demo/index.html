@@ -36,7 +36,8 @@
                  background: transparent; color: var(--soft); font-size: 18px; line-height: 1; cursor: pointer; }
   .hint button:hover { background: var(--panel-2); color: #fff; }
   .hint[hidden] { display: none; }
-  @media (max-width: 600px) { .hint { bottom: 56px; border-radius: 16px; } }
+  /* Phones: under the toolbar, where it has the full width (its top is set from the toolbar's height). */
+  @media (max-width: 600px) { .hint { bottom: auto; top: 112px; max-width: calc(100% - 64px); font-size: 12.5px; } }
   body.no-ui .panel, body.no-ui .bar, body.no-ui .locate, body.no-ui .hint, body.no-ui .maplibregl-ctrl-top-right { display: none; }
   dialog { width: min(760px, calc(100% - 32px)); max-height: calc(100% - 48px); border: 0; border-radius: 18px;
            padding: 0; background: var(--panel); color: var(--ink); }
@@ -85,7 +86,7 @@
 </div>
 
 <div class="hint" id="hint" role="note">
-  <span>Tap a badge · long-press or right-click to drop a pin</span>
+  <span id="hint-text">Hover for names · click for details · right-click to drop a pin</span>
   <button id="hint-close" aria-label="Dismiss hint" title="Dismiss">×</button>
 </div>
 
@@ -175,14 +176,30 @@
   // Tap and pins. Layer-scoped handlers are kept by the map, not the style, so
   // they keep working after setStyle (Day/Night, POIs, 3D) without re-enabling.
   // Badges come first: when a badge sits on a highlight, the badge card wins.
+  // The hint goes away by itself once it has been followed: the first card, pin or drag.
+  const hint = document.getElementById('hint')
+  const hideHint = () => { hint.hidden = true }
+  const phone = matchMedia('(max-width: 600px)').matches
+  // cardPadding keeps cards clear of the toolbar (top) and the locate button and
+  // Day/Night bar (bottom right): near them the card flips to the other side.
   const ui = enableInteraction(maplibregl, map, {
     layers: ['poi-transit', 'poi-general', ...(q.get('highlights') === '1' ? ['hl-street-core', 'hl-area-fill'] : [])],
+    cardPadding: phone ? { top: 110, right: 76, bottom: 190, left: 12 } : { top: 64, right: 76, bottom: 160, left: 12 },
+    onSelect: hideHint,
+    onPin: hideHint,
   })
-  const hint = document.getElementById('hint')
+  map.once('dragstart', hideHint)
+  if (matchMedia('(pointer: coarse)').matches) document.getElementById('hint-text').textContent = 'Tap a badge · long-press to drop a pin'
+  const placeHint = () => {
+    if (!phone) return
+    hint.style.top = `${document.querySelector('.panel').getBoundingClientRect().bottom + 8}px`
+  }
+  placeHint()
+  addEventListener('resize', placeHint)
   const HINT_KEY = 'blip-demo-hint-dismissed'
-  try { if (localStorage.getItem(HINT_KEY)) hint.hidden = true } catch { /* storage blocked: keep the hint */ }
+  try { if (localStorage.getItem(HINT_KEY)) hideHint() } catch { /* storage blocked: keep the hint */ }
   document.getElementById('hint-close').addEventListener('click', () => {
-    hint.hidden = true
+    hideHint()
     try { localStorage.setItem(HINT_KEY, '1') } catch { /* fine: it only stays hidden for this visit */ }
   })
 

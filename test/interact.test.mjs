@@ -1,7 +1,10 @@
 import test, { afterEach } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { enableInteraction, googleMapsLink, poiIconFor, categoryLabel, featureName } from '../src/interact.mjs'
+import { createExpression, latest } from '@maplibre/maplibre-gl-style-spec'
+import { enableInteraction, googleMapsLink, poiIconFor, categoryLabel, featureName, DEFAULT_LAYERS } from '../src/interact.mjs'
+import { POI_ICON } from '../src/poi-icons.mjs'
+import { createStyle } from '../src/index.mjs'
 
 // --- a tiny fake DOM: enough for the card, and it refuses innerHTML ---
 class El {
@@ -19,12 +22,12 @@ class El {
   set textContent(v) { this._text = String(v); this.children = [] }
   set innerHTML(_) { throw new Error('innerHTML must not be used') }
   get innerHTML() { throw new Error('innerHTML must not be read') }
-  click() { this.listeners.click?.({ preventDefault() {}, stopPropagation() {} }) }
+  click() { const ev = { stopped: 0, preventDefault() {}, stopPropagation() { ev.stopped++ } }; this.listeners.click?.(ev); return ev }
 }
 const walk = (el, out = []) => { out.push(el); for (const c of el.children) if (typeof c !== 'string') walk(c, out); return out }
 const find = (root, cls) => walk(root).find((e) => e.className.split(' ').includes(cls))
 
-const saved = ['document'].map((k) => [k, Object.getOwnPropertyDescriptor(globalThis, k)])
+const saved = ['document', 'matchMedia'].map((k) => [k, Object.getOwnPropertyDescriptor(globalThis, k)])
 afterEach(() => {
   for (const [k, d] of saved) { if (d) Object.defineProperty(globalThis, k, d); else delete globalThis[k] }
 })
@@ -33,20 +36,26 @@ const fakeDocument = () => {
   doc.createElement = (tag) => new El(tag, doc)
   doc.addEventListener = (t, f) => { doc.listeners[t] = f }
   doc.removeEventListener = (t, f) => { if (doc.listeners[t] === f) delete doc.listeners[t] }
+  doc.body = { tagName: 'BODY' }
+  doc.activeElement = doc.body
   Object.defineProperty(globalThis, 'document', { value: doc, configurable: true, writable: true })
   return doc
 }
 
+const hoverMedia = (matches) => Object.defineProperty(globalThis, 'matchMedia', {
+  value: (q) => ({ matches: matches && q === '(hover: hover) and (pointer: fine)' }), configurable: true, writable: true })
 const fakeMap = ({ metadata = { 'blip:base': 'https://x.test/blip/' } } = {}) => {
-  const map = { handlers: [], canvas: { style: { cursor: '' } } }
+  const map = { handlers: [], styleReads: 0, focused: 0, canvas: { style: { cursor: '' }, focus: () => map.focused++ } }
+  map.container = { contains: (n) => Boolean(n && n.inMap) }
   Object.assign(map, {
+    getContainer: () => map.container,
     on(type, a, b) { map.handlers.push(b ? { type, layer: a, fn: b } : { type, fn: a }) },
     off(type, a, b) {
       const [layer, fn] = b ? [a, b] : [undefined, a]
       map.handlers = map.handlers.filter((h) => !(h.type === type && h.layer === layer && h.fn === fn))
     },
     getCanvas: () => map.canvas,
-    getStyle: () => ({ metadata, layers: [] }),
+    getStyle: () => { map.styleReads++; return { metadata, layers: [] } },
     fire(type, layer, e) { for (const h of map.handlers.filter((h) => h.type === type && h.layer === layer)) h.fn(e) },
   })
   return map
@@ -57,6 +66,8 @@ const fakeMaplibre = () => {
     constructor(opts) { this.opts = opts; this.open = false; this.closers = []; popups.push(this) }
     setLngLat(p) { this.lngLat = p; return this }
     setDOMContent(n) { this.content = n; return this }
+    setOffset(o) { this.opts = { ...this.opts, offset: o }; return this }
+    getElement() { return this.el ??= { contains: (n) => Boolean(n && n.inCard === this) } }
     addTo() { this.open = true; return this }
     on(t, f) { if (t === 'close') this.closers.push(f); return this }
     isOpen() { return this.open }
@@ -71,7 +82,9 @@ const fakeMaplibre = () => {
   }
   return { Popup, Marker, popups, markers }
 }
-const openPopups = (ml) => ml.popups.filter((p) => p.open)
+const openPopups = (ml) => ml.popups.filter((p) => p.open && p.opts.className === 'blip-card')
+const tags = (ml) => ml.popups.filter((p) => p.opts.className === 'blip-tag')
+const openTag = (ml) => tags(ml).find((p) => p.open)
 
 const siam = {
   properties: { class: 'railway', subclass: 'subway', 'name:en': 'Siam', 'name:latin': 'Sayam' },
@@ -119,18 +132,24 @@ test('featureName prefers name:en, then name:latin, then title', () => {
 })
 
 // --- hover ---
-test('registers mouseenter, mouseleave and click on each default layer and sets the cursor', () => {
+test('registers mousemove, mouseleave and click on each default layer; the cursor is a pointer only over a named feature', () => {
   fakeDocument(); const map = fakeMap()
   enableInteraction(fakeMaplibre(), map)
   for (const layer of ['poi-transit', 'poi-general'])
-    for (const type of ['mouseenter', 'mouseleave', 'click'])
+    for (const type of ['mousemove', 'mouseleave', 'click'])
       assert.ok(map.handlers.some((h) => h.type === type && h.layer === layer), `${type} on ${layer}`)
-  map.fire('mouseenter', 'poi-transit', {})
+  map.fire('mousemove', 'poi-transit', clickEvent(siam))
   assert.equal(map.canvas.style.cursor, 'pointer')
-  map.fire('mouseenter', 'poi-general', {}); map.fire('mouseleave', 'poi-transit', {})
+  map.fire('mousemove', 'poi-general', clickEvent(cafe)); map.fire('mouseleave', 'poi-transit', {})
   assert.equal(map.canvas.style.cursor, 'pointer', 'still over a general badge')
   map.fire('mouseleave', 'poi-general', {})
   assert.equal(map.canvas.style.cursor, '')
+  map.fire('mousemove', 'poi-general', clickEvent({ properties: { class: 'cafe' }, geometry: { type: 'Point', coordinates: [1, 2] } }))
+  assert.equal(map.canvas.style.cursor, '', 'no pointer for a nameless feature')
+})
+test('DEFAULT_LAYERS is frozen', () => {
+  assert.ok(Object.isFrozen(DEFAULT_LAYERS))
+  assert.deepEqual([...DEFAULT_LAYERS], ['poi-transit', 'poi-general'])
 })
 test('the layers option replaces the default layers', () => {
   fakeDocument(); const map = fakeMap()
@@ -145,7 +164,7 @@ test('a click on a named feature opens one card with badge, name, category and t
   map.fire('click', 'poi-transit', clickEvent(siam))
   assert.equal(ml.popups.length, 1)
   const p = ml.popups[0]
-  assert.equal(p.opts.className, 'blip-card'); assert.equal(p.opts.maxWidth, '280px')
+  assert.equal(p.opts.className, 'blip-card'); assert.equal(p.opts.maxWidth, '260px')
   assert.equal(p.opts.closeButton, true); assert.equal(p.opts.focusAfterOpen, true)
   assert.deepEqual(p.lngLat, [100.534127, 13.745601])
   assert.match(p.content.textContent, /Siam/); assert.match(p.content.textContent, /Subway/)
@@ -240,11 +259,13 @@ test('a contextmenu event without an originalEvent still drops a pin', () => {
   map.handlers.find((h) => h.type === 'contextmenu').fn({ lngLat: { lng: 1, lat: 2 } })
   assert.equal(ml.markers.length, 1)
 })
-test('clicking a pin opens its card; Remove pin removes it', () => {
+test('clicking a pin opens its card and stops the click reaching the map; Remove pin removes it', () => {
   fakeDocument(); const map = fakeMap(); const ml = fakeMaplibre()
   const ui = enableInteraction(ml, map)
   const pin = ui.dropPin({ lng: 100.5347, lat: 13.7455 })
-  ml.markers[0].opts.element.click()
+  assert.equal(openPopups(ml).length, 0, 'a programmatic dropPin opens no card')
+  const ev = ml.markers[0].opts.element.click()
+  assert.equal(ev.stopped, 1, 'stopPropagation, or the map click would close the card at once')
   const card = openPopups(ml)[0]
   assert.match(card.content.textContent, /Dropped pin/)
   assert.match(card.content.textContent, /13\.745500, 100\.534700/)
@@ -298,4 +319,182 @@ test('interact.css takes every colour from a --blip-card-* property with a fallb
   assert.doesNotMatch(css, /--blip-card-[\w-]+\s*:/, 'never declared, so ancestors can override')
   assert.match(css, /prefers-reduced-motion/)
   assert.match(css, /min-height:\s*44px/)
+})
+
+// --- fix pass ---
+const rightClick = (lngLat, extra = {}) => ({ lngLat, originalEvent: { preventDefault() {}, target: null, ...extra } })
+const ctx = (map) => map.handlers.find((h) => h.type === 'contextmenu').fn
+
+test('dropping a pin by right-click opens its card, replacing an open card', () => {
+  fakeDocument(); const map = fakeMap(); const ml = fakeMaplibre()
+  enableInteraction(ml, map)
+  map.fire('click', 'poi-transit', clickEvent(siam))
+  ctx(map)(rightClick({ lng: 100.5, lat: 13.7 }))
+  assert.equal(openPopups(ml).length, 1)
+  assert.match(openPopups(ml)[0].content.textContent, /Dropped pin/)
+})
+test('a contextmenu whose target is a pin or a card drops nothing', () => {
+  fakeDocument(); const map = fakeMap(); const ml = fakeMaplibre()
+  enableInteraction(ml, map)
+  const target = { closest: (sel) => (sel.includes('.blip-pin') ? {} : null) }
+  ctx(map)(rightClick({ lng: 1, lat: 2 }, { target }))
+  assert.equal(ml.markers.length, 0)
+})
+test('a touch long-press (synthetic contextmenu, no target) on a pin drops no second pin', () => {
+  const doc = fakeDocument(); const map = fakeMap(); const ml = fakeMaplibre()
+  enableInteraction(ml, map)
+  ctx(map)(rightClick({ lng: 1, lat: 2 }, { clientX: 50, clientY: 60 }))
+  assert.equal(ml.markers.length, 1)
+  const asked = []
+  doc.elementFromPoint = (x, y) => { asked.push([x, y]); return { closest: (sel) => (sel.includes('.blip-pin') ? {} : null) } }
+  ctx(map)(rightClick({ lng: 1, lat: 2 }, { clientX: 50, clientY: 60 }))
+  assert.equal(ml.markers.length, 1); assert.deepEqual(asked, [[50, 60]])
+  doc.elementFromPoint = () => ({ closest: () => null }) // the bare map
+  ctx(map)(rightClick({ lng: 3, lat: 4 }, { clientX: 300, clientY: 400 }))
+  assert.equal(ml.markers.length, 2)
+})
+test('a pin dropped on a world copy gets wrapped coordinates in its card and link', () => {
+  fakeDocument(); const map = fakeMap(); const ml = fakeMaplibre(); const pins = []
+  enableInteraction(ml, map, { onPin: (p) => pins.push(p) })
+  ctx(map)(rightClick({ lng: 460.5, lat: 13.7, wrap: () => ({ lng: 100.5, lat: 13.7 }) }))
+  assert.equal(pins[0].lng, 100.5)
+  const card = openPopups(ml)[0]
+  assert.match(card.content.textContent, /13\.700000, 100\.500000/)
+  assert.equal(walk(card.content).find((e) => e.tagName === 'A').href, 'https://www.google.com/maps/search/?api=1&query=13.7,100.5')
+  const ui2 = enableInteraction(ml, fakeMap())
+  ui2.dropPin({ lng: -259.5, lat: 1 }).remove
+  ml.markers.at(-1).opts.element.click()
+  assert.match(openPopups(ml).at(-1).content.textContent, /1\.000000, 100\.500000/)
+})
+test('the style is read at enable and on styledata, not on every click', () => {
+  fakeDocument(); const map = fakeMap(); const ml = fakeMaplibre()
+  enableInteraction(ml, map)
+  const reads = map.styleReads
+  for (let i = 0; i < 3; i++) map.fire('click', 'poi-transit', clickEvent(siam))
+  assert.equal(map.styleReads, reads)
+  map.fire('styledata', undefined, {})
+  assert.equal(map.styleReads, reads + 1)
+})
+test('Escape is left alone when already handled or typed in a field outside the map', () => {
+  const doc = fakeDocument(); const map = fakeMap(); const ml = fakeMaplibre()
+  enableInteraction(ml, map)
+  map.fire('click', 'poi-transit', clickEvent(siam))
+  doc.listeners.keydown({ key: 'Escape', defaultPrevented: true })
+  assert.equal(openPopups(ml).length, 1)
+  doc.activeElement = { matches: (sel) => sel.includes('input') }
+  doc.listeners.keydown({ key: 'Escape' })
+  assert.equal(openPopups(ml).length, 1, 'a search box elsewhere keeps its Escape')
+  doc.activeElement = { inMap: true, matches: (sel) => sel.includes('input') }
+  doc.listeners.keydown({ key: 'Escape' })
+  assert.equal(openPopups(ml).length, 0, 'an input inside the map does not block it')
+})
+test('closing a card that held the focus returns it to the map canvas', () => {
+  const doc = fakeDocument(); const map = fakeMap(); const ml = fakeMaplibre()
+  enableInteraction(ml, map)
+  map.fire('click', 'poi-transit', clickEvent(siam))
+  const popup = openPopups(ml)[0]
+  doc.activeElement = { inCard: popup }
+  doc.listeners.keydown({ key: 'Escape' })
+  assert.equal(map.focused, 1)
+  map.fire('click', 'poi-transit', clickEvent(siam))
+  doc.activeElement = { matches: () => false } // focus is somewhere else on the page
+  doc.listeners.keydown({ key: 'Escape' })
+  assert.equal(map.focused, 1, 'focus elsewhere is not stolen')
+})
+test('dropPin after destroy() is a no-op returning null', () => {
+  fakeDocument(); const ml = fakeMaplibre()
+  const ui = enableInteraction(ml, fakeMap())
+  ui.destroy()
+  assert.equal(ui.dropPin({ lng: 1, lat: 2 }), null)
+  assert.equal(ml.markers.length, 0)
+})
+test('cards keep clear of the edges by the cardPadding option', () => {
+  fakeDocument(); const map = fakeMap(); const ml = fakeMaplibre()
+  enableInteraction(ml, map, { cardPadding: { bottom: 120, right: 70 } })
+  map.fire('click', 'poi-transit', clickEvent(siam))
+  assert.deepEqual(ml.popups[0].opts.padding, { bottom: 120, right: 70 })
+  assert.equal(ml.popups[0].opts.maxWidth, '260px')
+})
+
+// --- hover name tag ---
+test('hovering a named feature with a mouse shows its name in a tag above it', () => {
+  const doc = fakeDocument(); hoverMedia(true); const map = fakeMap(); const ml = fakeMaplibre()
+  enableInteraction(ml, map)
+  map.fire('mousemove', 'poi-transit', clickEvent(siam))
+  const tag = openTag(ml)
+  assert.ok(tag)
+  assert.equal(tag.opts.closeButton, false); assert.equal(tag.opts.closeOnClick, false)
+  assert.equal(tag.content.textContent, 'Siam')
+  assert.deepEqual(tag.lngLat, [100.534127, 13.745601])
+  map.fire('mousemove', 'poi-general', clickEvent(cafe)); map.fire('mouseleave', 'poi-transit', {})
+  assert.equal(openTag(ml).content.textContent, 'Kope & Co', 'follows the next feature')
+  assert.equal(tags(ml).length, 1, 'one tag, reused')
+  const evil = '<b>x</b>'
+  map.fire('mousemove', 'poi-general', clickEvent({ properties: { 'name:en': evil }, geometry: { type: 'Point', coordinates: [1, 2] } }))
+  assert.equal(openTag(ml).content.textContent, evil)
+  assert.ok(!doc.created.some((e) => e.tagName === 'B'))
+})
+test('the tag hides on mouseleave, on click (the card replaces it), on drag and on destroy', () => {
+  fakeDocument(); hoverMedia(true); const map = fakeMap(); const ml = fakeMaplibre()
+  const ui = enableInteraction(ml, map)
+  map.fire('mousemove', 'poi-transit', clickEvent(siam))
+  map.fire('mouseleave', 'poi-transit', {})
+  assert.equal(openTag(ml), undefined, 'mouseleave')
+  map.fire('mousemove', 'poi-transit', clickEvent(siam))
+  map.fire('click', 'poi-transit', clickEvent(siam))
+  assert.equal(openTag(ml), undefined, 'click')
+  map.fire('mousemove', 'poi-transit', clickEvent(siam))
+  assert.equal(openTag(ml), undefined, 'no tag over its own open card')
+  map.fire('mouseleave', 'poi-transit', {}); map.fire('mousemove', 'poi-general', clickEvent(cafe))
+  assert.ok(openTag(ml), 'another badge still gets its tag')
+  map.fire('dragstart', undefined, {})
+  assert.equal(openTag(ml), undefined, 'drag')
+  map.fire('mousemove', 'poi-general', clickEvent(cafe))
+  ui.destroy()
+  assert.equal(openTag(ml), undefined, 'destroy')
+})
+test('no tag on touch (hover media query false) or with hoverNames: false', () => {
+  fakeDocument(); hoverMedia(false); let map = fakeMap(); let ml = fakeMaplibre()
+  enableInteraction(ml, map)
+  map.fire('mousemove', 'poi-transit', clickEvent(siam))
+  assert.equal(tags(ml).length, 0)
+  hoverMedia(true); map = fakeMap(); ml = fakeMaplibre()
+  enableInteraction(ml, map, { hoverNames: false })
+  map.fire('mousemove', 'poi-transit', clickEvent(siam))
+  assert.equal(tags(ml).length, 0)
+  assert.equal(map.canvas.style.cursor, 'pointer', 'the cursor still says it is tappable')
+})
+test('never a tag for a nameless feature', () => {
+  fakeDocument(); hoverMedia(true); const map = fakeMap(); const ml = fakeMaplibre()
+  enableInteraction(ml, map)
+  map.fire('mousemove', 'poi-general', clickEvent({ properties: { class: 'cafe', name: 'คาเฟ่' }, geometry: { type: 'Point', coordinates: [1, 2] } }))
+  assert.equal(openTag(ml), undefined)
+})
+
+// --- poiIconFor agrees with the style ---
+test("poiIconFor equals the style's icon-image expression for every POI_ICON key", () => {
+  const layer = createStyle({ pois: 'all' }).layers.find((l) => l.id === 'poi-general')
+  const expr = createExpression(layer.layout['icon-image'], latest.layout_symbol['icon-image'])
+  assert.equal(expr.result, 'success', JSON.stringify(expr.value))
+  const evalIcon = (properties) => {
+    const v = expr.value.evaluate({ zoom: 16 }, { type: 1, properties })
+    return typeof v === 'string' ? v : String(v ?? '')
+  }
+  const cases = []
+  for (const key of Object.keys(POI_ICON)) cases.push({ subclass: key }, { class: key }, { class: 'shop', subclass: key })
+  cases.push({ class: 'cafe', subclass: 'clothes' }, { class: 'clothes' }, {})
+  for (const props of cases) assert.equal(poiIconFor(props), evalIcon(props), JSON.stringify(props))
+})
+
+test('a card that would sit over a padded corner pans the map just enough', () => {
+  fakeDocument(); const map = fakeMap(); const ml = fakeMaplibre(); const pans = []
+  map.panBy = (d) => pans.push(d)
+  map.container.getBoundingClientRect = () => ({ left: 0, top: 0, right: 390, bottom: 844 })
+  ml.Popup.prototype.getElement = function () { return { contains: () => false, getBoundingClientRect: () => ({ left: 150, top: 540, right: 380, bottom: 720 }) } }
+  enableInteraction(ml, map, { cardPadding: { top: 110, right: 76, bottom: 190, left: 12 } })
+  map.handlers.find((h) => h.type === 'contextmenu').fn({ lngLat: { lng: 1, lat: 2 }, originalEvent: { preventDefault() {}, target: null } })
+  assert.deepEqual(pans, [[66, 66]])
+  ml.Popup.prototype.getElement = function () { return { contains: () => false, getBoundingClientRect: () => ({ left: 100, top: 200, right: 300, bottom: 400 }) } }
+  map.fire('click', 'poi-transit', clickEvent(siam))
+  assert.equal(pans.length, 1, 'a card that fits does not move the map')
 })

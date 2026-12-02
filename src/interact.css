@@ -1,4 +1,4 @@
-/* Tap cards and dropped pins (src/interact.mjs). Restyle them by setting any of
+/* Hover name tags, tap cards and dropped pins (src/interact.mjs). Restyle them by setting any of
    these on :root, the map container or another ancestor; the fallbacks below
    are the defaults:
      --blip-card-bg      card background (deep plum)
@@ -77,8 +77,31 @@
   color: var(--blip-card-title, #fff3d6);
 }
 
-/* Dropped pin: a teardrop in the badge style (thick outline, hard shadow). */
+/* Hover name tag: a small pill above the badge, mouse and pen only. It never
+   takes a click, so the badge under it stays tappable. */
+.blip-tag { z-index: 2; pointer-events: none; }
+.blip-tag .maplibregl-popup-tip { display: none; }
+.blip-tag .maplibregl-popup-content {
+  pointer-events: none;
+  padding: 4px 10px;
+  border: 2px solid var(--blip-card-ink, #14181c);
+  border-radius: 999px;
+  background: var(--blip-card-bg, #2a1830);
+  color: var(--blip-card-title, #fff3d6);
+  box-shadow: 0 3px 0 var(--blip-card-ink, #14181c);
+  font-family: var(--blip-card-font, "Nunito", ui-rounded, "SF Pro Rounded", system-ui, sans-serif);
+  font-size: 13px; font-weight: 800; line-height: 1.2;
+  white-space: nowrap;
+  -webkit-touch-callout: none;
+  user-select: none;
+}
+
+/* Dropped pin: a teardrop in the badge style (thick outline, hard shadow).
+   No iOS long-press callout or text selection on it. */
 .blip-pin {
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
   width: 36px; height: 44px;
   padding: 0; border: 0; background: none;
   cursor: pointer;
