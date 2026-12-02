@@ -3,7 +3,7 @@
   "features": [
     {
       "type": "Feature",
-      "properties": { "kind": "street", "color": "pink", "title": "Yaowarat Road" },
+      "properties": { "id": "yaowarat", "kind": "street", "color": "pink", "title": "Yaowarat Road" },
       "geometry": { "type": "LineString", "coordinates": [
         [100.51288, 13.73782], [100.51253, 13.73832], [100.51196, 13.73907], [100.51146, 13.73943],
         [100.51105, 13.73969], [100.51016, 13.74021], [100.50955, 13.74055], [100.50879, 13.74085],
@@ -13,10 +13,18 @@
     },
     {
       "type": "Feature",
-      "properties": { "kind": "area", "color": "mint", "title": "Lumphini Park" },
+      "properties": { "id": "lumphini", "kind": "area", "color": "mint", "title": "Lumphini Park" },
       "geometry": { "type": "Polygon", "coordinates": [[
-        [100.5375, 13.7280], [100.5420, 13.7275], [100.5445, 13.7295], [100.5440, 13.7330],
-        [100.5395, 13.7335], [100.5372, 13.7315], [100.5375, 13.7280]
+        [100.5375, 13.728], [100.542, 13.7275], [100.5445, 13.7295], [100.544, 13.733],
+        [100.5395, 13.7335], [100.5372, 13.7315], [100.5375, 13.728]
+      ]] }
+    },
+    {
+      "type": "Feature",
+      "properties": { "id": "wat-pho", "kind": "area", "color": "gold", "title": "Wat Pho", "icon": "stupa", "note": "Home of the 46 m reclining Buddha and over a thousand Buddha images. Cover shoulders and knees." },
+      "geometry": { "type": "Polygon", "coordinates": [[
+        [100.49168, 13.74699], [100.49412, 13.74753], [100.49422, 13.74706], [100.49427, 13.746],
+        [100.49296, 13.74558], [100.49165, 13.74519], [100.49168, 13.74699]
       ]] }
     }
   ]

@@ -120,6 +120,7 @@
   import { createPlayerMarker } from '../src/player-marker.mjs'
   import { enableInteraction } from '../src/interact.mjs'
   import { highlightLayers, firstLabelLayerId } from '../src/overlays.mjs'
+  import { sketch } from '../src/sketch.mjs'
   import { FAMILIES } from '../icons/families.mjs'
 
   // Query parameters, so a link (or the screenshot script) can open any view:
@@ -127,7 +128,8 @@
   //   ?c=lng,lat&z=13      camera (without c the position lives in the URL hash)
   //   ?pois=none|transit|all  POI badges (default transit)
   //   ?3d=1&pitch=55       buildings3d and a tilted camera
-  //   ?highlights=1        adds demo/sample-highlights.geojson (a glowing street, a tinted area)
+  //   ?highlights=1        adds demo/sample-highlights.geojson, hand-drawn (sketch()): a glowing street and two
+  //                        tinted areas that light up on hover; Wat Pho's card has a note and the stupa badge
   //   ?gallery=1           opens the icon gallery
   //   ?ui=0                hides the controls (clean screenshots)
   //   ?overpass=URL        another Overpass API instance for card details (default overpass-api.de)
@@ -186,11 +188,16 @@
   sync()
 
   // setStyle drops user sources and layers, so add them again on every style.load.
+  // The outlines go through sketch() once; its wobble is seeded by each feature's
+  // id, so they look the same on every load. promoteId lets hover and selected
+  // feature-state find the features by properties.id.
   if (q.get('highlights') === '1') {
-    const data = new URL('./sample-highlights.geojson', location.href).href
-    map.on('style.load', () => {
-      map.addSource('hl', { type: 'geojson', data })
-      for (const layer of highlightLayers('hl')) map.addLayer(layer, firstLabelLayerId(map.getStyle()))
+    const data = fetch(new URL('./sample-highlights.geojson', location.href)).then((r) => r.json()).then((d) => sketch(d))
+    map.on('style.load', async () => {
+      const sketched = await data
+      if (map.getSource('hl')) return
+      map.addSource('hl', { type: 'geojson', data: sketched, promoteId: 'id' })
+      for (const layer of highlightLayers('hl', { style: 'sketch' })) map.addLayer(layer, firstLabelLayerId(map.getStyle()))
     })
   }
 
@@ -265,7 +272,7 @@
         gallery.append(h, ul)
       }
       const note = document.createElement('p')
-      note.innerHTML = `${icons.length} badges. Use one on the map with <code>'icon-image': 'name'</code>, or as a file from <code>dist/icons/name.svg</code>. Glyphs: Phosphor Icons (MIT).`
+      note.innerHTML = `${icons.length} badges. Use one on the map with <code>'icon-image': 'name'</code>, or as a file from <code>dist/icons/name.svg</code>. Glyphs: Phosphor Icons (MIT); the stupa is Blip's own (MIT).`
       gallery.append(note)
       galleryLoaded = true
     } catch (err) {
