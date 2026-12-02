@@ -19,6 +19,7 @@ for (const [name, p] of Object.entries(palettes)) {
   test(`${name}: labels readable`, () => assert.ok(contrast(p.label, p.labelHalo) >= 7))
   test(`${name}: water separates from land`, () => assert.ok(contrast(p.water, p.land) >= 1.5))
   test(`${name}: major roads separate from land`, () => assert.ok(contrast(p.roadMajor, p.land) >= 1.25))
+  test(`${name}: major roads separate from buildings`, () => assert.ok(contrast(p.roadMajor, p.building) >= 2, contrast(p.roadMajor, p.building).toFixed(3)))
   test(`${name}: buildings separate from land`, () => assert.ok(contrast(p.building, p.land) >= 1.25))
   test(`${name}: landuse tints are distinct colours`, () =>
     assert.equal(new Set([p.land, p.residential, p.commercial, p.industrial, p.civic, p.green]).size, 6))

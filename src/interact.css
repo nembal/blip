@@ -1,0 +1,141 @@
+/* Hover name tags, tap cards and dropped pins (src/interact.mjs). Restyle them by setting any of
+   these on :root, the map container or another ancestor; the fallbacks below
+   are the defaults:
+     --blip-card-bg      card background (deep plum)
+     --blip-card-title   heading colour (cream)
+     --blip-card-text    secondary text
+     --blip-card-ink     outlines, hard shadow, button text
+     --blip-card-accent  main button
+     --blip-card-button  secondary button
+     --blip-card-pin     pin colour
+     --blip-card-font    font stack */
+
+.blip-card { z-index: 3; }
+.blip-card .maplibregl-popup-content {
+  position: relative;
+  padding: 14px 14px 12px;
+  border: 3px solid var(--blip-card-ink, #14181c);
+  border-radius: 14px;
+  background: var(--blip-card-bg, #2a1830);
+  color: var(--blip-card-text, #e7d6ea);
+  box-shadow: 0 4px 0 var(--blip-card-ink, #14181c);
+  font-family: var(--blip-card-font, "Nunito", ui-rounded, "SF Pro Rounded", system-ui, sans-serif);
+  font-weight: 700;
+  line-height: 1.25;
+  animation: blip-card-pop 160ms cubic-bezier(0.2, 1.4, 0.4, 1);
+}
+/* The tip takes the outline colour on whichever side the card opens. */
+.blip-card[class*="anchor-bottom"] .maplibregl-popup-tip { border-top-color: var(--blip-card-ink, #14181c); }
+.blip-card[class*="anchor-top"] .maplibregl-popup-tip { border-bottom-color: var(--blip-card-ink, #14181c); }
+.blip-card.maplibregl-popup-anchor-left .maplibregl-popup-tip { border-right-color: var(--blip-card-ink, #14181c); }
+.blip-card.maplibregl-popup-anchor-right .maplibregl-popup-tip { border-left-color: var(--blip-card-ink, #14181c); }
+
+.blip-card .maplibregl-popup-close-button {
+  top: 2px; right: 2px;
+  width: 44px; height: 44px;
+  border: 0; border-radius: 12px;
+  background: transparent;
+  color: var(--blip-card-title, #fff3d6);
+  font-size: 26px; line-height: 1;
+  cursor: pointer;
+}
+.blip-card .maplibregl-popup-close-button:hover { background: var(--blip-card-button, #6d3f73); }
+.blip-card .maplibregl-popup-close-button:focus-visible,
+.blip-card__action:focus-visible {
+  outline: 3px solid var(--blip-card-accent, #ffd24a);
+  outline-offset: 2px;
+}
+
+.blip-card__body { display: flex; flex-direction: column; gap: 10px; }
+.blip-card__head { display: flex; align-items: center; gap: 10px; padding-right: 36px; min-height: 44px; }
+.blip-card__badge { flex: none; width: 40px; height: 44px; }
+.blip-card__text { min-width: 0; }
+.blip-card__title {
+  margin: 0;
+  color: var(--blip-card-title, #fff3d6);
+  font-size: 18px; font-weight: 900;
+  overflow-wrap: anywhere;
+}
+.blip-card__kind { margin: 2px 0 0; font-size: 13px; color: var(--blip-card-text, #e7d6ea); }
+
+.blip-card__action {
+  display: flex; align-items: center; justify-content: center;
+  min-height: 44px;
+  padding: 0 14px;
+  border: 3px solid var(--blip-card-ink, #14181c);
+  border-radius: 12px;
+  background: var(--blip-card-accent, #ffd24a);
+  color: var(--blip-card-ink, #14181c);
+  box-shadow: 0 4px 0 var(--blip-card-ink, #14181c);
+  font: inherit; font-size: 15px; font-weight: 900;
+  text-decoration: none;
+  cursor: pointer;
+}
+.blip-card__action:active { transform: translateY(3px); box-shadow: 0 1px 0 var(--blip-card-ink, #14181c); }
+.blip-card__action--secondary {
+  background: var(--blip-card-button, #6d3f73);
+  color: var(--blip-card-title, #fff3d6);
+}
+
+/* Hover name tag: a small pill above the badge, mouse and pen only. It never
+   takes a click, so the badge under it stays tappable. */
+.blip-tag { z-index: 2; pointer-events: none; }
+.blip-tag .maplibregl-popup-tip { display: none; }
+.blip-tag .maplibregl-popup-content {
+  pointer-events: none;
+  padding: 4px 10px;
+  border: 2px solid var(--blip-card-ink, #14181c);
+  border-radius: 999px;
+  background: var(--blip-card-bg, #2a1830);
+  color: var(--blip-card-title, #fff3d6);
+  box-shadow: 0 3px 0 var(--blip-card-ink, #14181c);
+  font-family: var(--blip-card-font, "Nunito", ui-rounded, "SF Pro Rounded", system-ui, sans-serif);
+  font-size: 13px; font-weight: 800; line-height: 1.2;
+  white-space: nowrap;
+  -webkit-touch-callout: none;
+  user-select: none;
+}
+
+/* Dropped pin: a teardrop in the badge style (thick outline, hard shadow).
+   No iOS long-press callout or text selection on it. */
+.blip-pin {
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+  width: 36px; height: 44px;
+  padding: 0; border: 0; background: none;
+  cursor: pointer;
+  position: relative;
+}
+.blip-pin::before {
+  content: "";
+  position: absolute; left: 4px; top: 6px; /* centre (18, 20); the tip lands near the bottom edge */
+  width: 22px; height: 22px;
+  border: 3px solid var(--blip-card-ink, #14181c);
+  border-radius: 50% 50% 50% 0;
+  background: var(--blip-card-pin, #ff5fa2);
+  transform: rotate(-45deg);
+  transform-origin: 50% 50%;
+  box-shadow: -3px 3px 0 var(--blip-card-ink, #14181c); /* straight down once rotated */
+}
+.blip-pin__dot {
+  position: absolute; left: 11px; top: 13px;
+  width: 10px; height: 10px;
+  border: 2px solid var(--blip-card-ink, #14181c);
+  border-radius: 50%;
+  background: var(--blip-card-title, #fff3d6);
+}
+.blip-pin:focus-visible { outline: 3px solid var(--blip-card-accent, #ffd24a); outline-offset: 2px; border-radius: 8px; }
+.blip-pin { animation: blip-pin-drop 220ms cubic-bezier(0.3, 1.5, 0.5, 1); }
+
+@keyframes blip-card-pop {
+  from { transform: scale(0.85); opacity: 0; }
+  to { transform: scale(1); opacity: 1; }
+}
+@keyframes blip-pin-drop {
+  from { translate: 0 -16px; opacity: 0; }
+  to { translate: 0 0; opacity: 1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .blip-card .maplibregl-popup-content, .blip-pin { animation: none; }
+}

@@ -28,3 +28,9 @@ test('poi layers sort by rank', () => {
   for (const l of createStyle({ pois: 'all' }).layers.filter((l) => l['source-layer'] === 'poi'))
     assert.ok(l.layout['symbol-sort-key'], l.id)
 })
+test('poi layers sit below the place labels so neighbourhood names win collisions', () => {
+  const ids = createStyle({ pois: 'all' }).layers.map((l) => l.id)
+  const firstPlace = ids.findIndex((id) => id.startsWith('place-'))
+  assert.ok(firstPlace > 0)
+  for (const id of ['poi-general', 'poi-transit']) assert.ok(ids.indexOf(id) < firstPlace, `${id} before ${ids[firstPlace]}`)
+})

@@ -69,3 +69,10 @@ export const POI_ICON = {
 
 // Classes the transit layer owns.
 export const TRANSIT_CLASSES = ['railway', 'ferry_terminal', 'airport']
+
+// The badge a POI feature gets, as the style's `icon-image` expression computes
+// it: the subclass if set, else the class, looked up in POI_ICON; '' when none.
+export function poiIconFor(properties = {}) {
+  const key = properties.subclass ?? properties.class
+  return typeof key === 'string' && Object.hasOwn(POI_ICON, key) ? POI_ICON[key] : ''
+}

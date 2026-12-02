@@ -11,9 +11,9 @@ const SRC = 'openmaptiles'
 // local-script name when there is no English one, which leaks Thai script.
 const NAME = ['coalesce', ['get', 'name:en'], ['get', 'name:latin']]
 
-const BOLD = ['Nunito Black']
-const REGULAR = ['Nunito Bold']
-const ITALIC = ['Nunito Bold Italic']
+const PLACE_FONT = ['Nunito Black'] // place names
+const ROAD_FONT = ['Nunito Bold'] // road and POI names
+const WATER_FONT = ['Nunito Bold Italic'] // water names
 
 const isClass = (...classes) => ['match', ['get', 'class'], classes, true, false]
 const notTunnel = ['!=', ['get', 'brunnel'], 'tunnel']
@@ -72,7 +72,7 @@ const placeLabel = (p, { id, classes, minzoom, maxzoom, size, spacing = 0, upper
   filter: isClass(...classes),
   layout: {
     'text-field': NAME,
-    'text-font': BOLD,
+    'text-font': PLACE_FONT,
     'text-size': ['interpolate', ['linear'], ['zoom'], ...size.flat()],
     'text-max-width': 7,
     'text-letter-spacing': spacing,
@@ -88,7 +88,8 @@ const placeLabel = (p, { id, classes, minzoom, maxzoom, size, spacing = 0, upper
 })
 
 // Layer order matters: MapLibre places symbols from the top layer down, so
-// poi-transit is emitted last and claims collision space before general POIs.
+// poi-transit is emitted after poi-general and claims collision space before
+// general POIs; both sit under the place labels.
 // Badge symbol layer on the poi source-layer. `key` is the subclass if set,
 // else the class, looked up in POI_ICON; unmapped features get no icon and are
 // dropped by the filter.
@@ -111,7 +112,7 @@ const poiLayer = (p, { id, filter, minzoom, nameZoom }) => ({
     'icon-allow-overlap': false,
     'icon-padding': 10,
     'text-field': ['step', ['zoom'], '', nameZoom, NAME],
-    'text-font': REGULAR,
+    'text-font': ROAD_FONT,
     'text-size': 11,
     'text-anchor': 'top',
     'text-offset': [0, 1.3],
@@ -306,7 +307,7 @@ export function layers(p, { pois = 'transit', buildings3d = false } = {}) {
       'source-layer': 'water_name',
       layout: {
         'text-field': NAME,
-        'text-font': ITALIC,
+        'text-font': WATER_FONT,
         'text-size': ['interpolate', ['linear'], ['zoom'], 3, 11, 14, 15],
         'text-letter-spacing': 0.12,
         'text-max-width': 6,
@@ -323,7 +324,7 @@ export function layers(p, { pois = 'transit', buildings3d = false } = {}) {
       layout: {
         'symbol-placement': 'line',
         'text-field': NAME,
-        'text-font': ITALIC,
+        'text-font': WATER_FONT,
         'text-size': 12,
         'text-letter-spacing': 0.1,
       },
@@ -339,19 +340,15 @@ export function layers(p, { pois = 'transit', buildings3d = false } = {}) {
       layout: {
         'symbol-placement': 'line',
         'text-field': NAME,
-        'text-font': REGULAR,
+        'text-font': ROAD_FONT,
         'text-size': ['interpolate', ['linear'], ['zoom'], 14, 10.5, 18, 14],
         'text-letter-spacing': 0.04,
         'symbol-spacing': 320,
       },
       paint: { 'text-color': p.label, 'text-halo-color': p.labelHalo, 'text-halo-width': 1.4 },
     },
-    placeLabel(p, { id: 'place-neighbourhood', classes: ['neighbourhood', 'quarter'], minzoom: 13, size: [[13, 12], [16, 20]] }),
-    placeLabel(p, { id: 'place-suburb', classes: ['suburb', 'village', 'hamlet', 'island'], minzoom: 10.5, size: [[10.5, 13], [14, 24], [16, 30]] }),
-    placeLabel(p, { id: 'place-town', classes: ['town'], minzoom: 7, size: [[7, 12], [12, 24], [15, 34]] }),
-    placeLabel(p, { id: 'place-city', classes: ['city'], minzoom: 3, maxzoom: 13, size: [[3, 12], [8, 22], [12, 44]] }),
-    placeLabel(p, { id: 'place-state', classes: ['state'], minzoom: 4, maxzoom: 8, size: [[4, 11], [8, 16]], spacing: 0.15, upper: true }),
-    placeLabel(p, { id: 'place-country', classes: ['country'], minzoom: 1, maxzoom: 7, size: [[1, 12], [6, 26]], spacing: 0.1, upper: true }),
+    // Badges go under the place labels: MapLibre places symbols from the top
+    // layer down, so neighbourhood names ("Siam") win collisions with badges.
     ...(pois === 'all' ? [
       poiLayer(p, {
         id: 'poi-general',
@@ -368,5 +365,11 @@ export function layers(p, { pois = 'transit', buildings3d = false } = {}) {
         nameZoom: 13,
       }),
     ]),
+    placeLabel(p, { id: 'place-neighbourhood', classes: ['neighbourhood', 'quarter'], minzoom: 13, size: [[13, 12], [16, 20]] }),
+    placeLabel(p, { id: 'place-suburb', classes: ['suburb', 'village', 'hamlet', 'island'], minzoom: 10.5, size: [[10.5, 13], [14, 24], [16, 30]] }),
+    placeLabel(p, { id: 'place-town', classes: ['town'], minzoom: 7, size: [[7, 12], [12, 24], [15, 34]] }),
+    placeLabel(p, { id: 'place-city', classes: ['city'], minzoom: 3, maxzoom: 13, size: [[3, 12], [8, 22], [12, 44]] }),
+    placeLabel(p, { id: 'place-state', classes: ['state'], minzoom: 4, maxzoom: 8, size: [[4, 11], [8, 16]], spacing: 0.15, upper: true }),
+    placeLabel(p, { id: 'place-country', classes: ['country'], minzoom: 1, maxzoom: 7, size: [[1, 12], [6, 26]], spacing: 0.1, upper: true }),
   ]
 }

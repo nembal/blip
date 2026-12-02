@@ -65,3 +65,14 @@ test('firstLabelLayerId finds a symbol layer in the built style', () => {
   assert.equal(style.layers.find((l) => l.id === id).type, 'symbol')
   assert.equal(firstLabelLayerId({ layers: [] }), undefined)
 })
+
+test('label layers need a non-empty title', () => {
+  const ls = Object.fromEntries(highlightLayers('hl').map((l) => [l.id, l]))
+  for (const [id, kind, type] of [['hl-label', 'street', 2], ['hl-area-label', 'area', 3]]) {
+    const f = featureFilter(ls[id].filter, id)
+    const draws = (properties) => f.filter({ zoom: 14 }, { type, properties })
+    assert.ok(draws({ kind, title: 'Soi 11' }), `${id} draws a title`)
+    assert.ok(!draws({ kind, title: '' }), `${id} skips an empty title`)
+    assert.ok(!draws({ kind }), `${id} skips a missing title`)
+  }
+})

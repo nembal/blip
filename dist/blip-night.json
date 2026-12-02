@@ -2,7 +2,8 @@
   "version": 8,
   "name": "Blip Night",
   "metadata": {
-    "blip:palette": "night"
+    "blip:palette": "night",
+    "blip:base": "https://nembal.github.io/blip/dist/"
   },
   "sources": {
     "openmaptiles": {
@@ -655,7 +656,7 @@
         "line-join": "round"
       },
       "paint": {
-        "line-color": "#7a80aa",
+        "line-color": "#a3a8d0",
         "line-width": [
           "interpolate",
           [
@@ -726,7 +727,7 @@
         "line-join": "round"
       },
       "paint": {
-        "line-color": "#7a80aa",
+        "line-color": "#a3a8d0",
         "line-width": [
           "interpolate",
           [
@@ -1156,7 +1157,7 @@
         "line-join": "round"
       },
       "paint": {
-        "line-color": "#7a80aa",
+        "line-color": "#a3a8d0",
         "line-width": [
           "interpolate",
           [
@@ -1226,7 +1227,7 @@
         "line-join": "round"
       },
       "paint": {
-        "line-color": "#7a80aa",
+        "line-color": "#a3a8d0",
         "line-width": [
           "interpolate",
           [
@@ -1464,8 +1465,8 @@
       "source-layer": "building",
       "minzoom": 13.5,
       "paint": {
-        "fill-color": "#5d6c9c",
-        "fill-outline-color": "#4b5986",
+        "fill-color": "#505d90",
+        "fill-outline-color": "#3e4874",
         "fill-opacity": [
           "interpolate",
           [
@@ -1673,6 +1674,359 @@
         ],
         "text-letter-spacing": 0.04,
         "symbol-spacing": 320
+      },
+      "paint": {
+        "text-color": "#ffffff",
+        "text-halo-color": "#0b0d24",
+        "text-halo-width": 1.4
+      }
+    },
+    {
+      "id": "poi-transit",
+      "type": "symbol",
+      "source": "openmaptiles",
+      "source-layer": "poi",
+      "minzoom": 13,
+      "filter": [
+        "all",
+        [
+          "!=",
+          [
+            "coalesce",
+            [
+              "get",
+              "name:en"
+            ],
+            [
+              "get",
+              "name:latin"
+            ]
+          ],
+          null
+        ],
+        [
+          "match",
+          [
+            "get",
+            "class"
+          ],
+          [
+            "railway",
+            "ferry_terminal",
+            "airport"
+          ],
+          true,
+          false
+        ],
+        [
+          "!=",
+          [
+            "match",
+            [
+              "coalesce",
+              [
+                "get",
+                "subclass"
+              ],
+              [
+                "get",
+                "class"
+              ]
+            ],
+            "restaurant",
+            "restaurant",
+            "fast_food",
+            "burger",
+            "food_court",
+            "street-food",
+            "cafe",
+            "coffee",
+            "bakery",
+            "bakery",
+            "ice_cream",
+            "dessert",
+            "bar",
+            "cocktail",
+            "nightclub",
+            "club",
+            "pub",
+            "beer",
+            "beer",
+            "beer",
+            "hotel",
+            "hotel",
+            "hostel",
+            "hostel",
+            "guest_house",
+            "guesthouse",
+            "lodging",
+            "hotel",
+            "mall",
+            "mall",
+            "supermarket",
+            "supermarket",
+            "marketplace",
+            "market",
+            "museum",
+            "museum",
+            "art_gallery",
+            "gallery",
+            "artwork",
+            "gallery",
+            "attraction",
+            "landmark",
+            "monument",
+            "landmark",
+            "library",
+            "library",
+            "theatre",
+            "theatre",
+            "cinema",
+            "cinema",
+            "buddhist",
+            "temple",
+            "place_of_worship",
+            "temple",
+            "mosque",
+            "mosque",
+            "church",
+            "church",
+            "park",
+            "park",
+            "garden",
+            "garden",
+            "swimming_pool",
+            "swim",
+            "sports_centre",
+            "gym",
+            "atm",
+            "atm",
+            "bank",
+            "bank",
+            "pharmacy",
+            "pharmacy",
+            "hospital",
+            "hospital",
+            "clinic",
+            "hospital",
+            "police",
+            "police",
+            "post_office",
+            "post",
+            "school",
+            "school",
+            "university",
+            "school",
+            "toilets",
+            "toilet",
+            "fuel",
+            "fuel",
+            "charging_station",
+            "ev-charging",
+            "parking",
+            "parking",
+            "taxi",
+            "taxi",
+            "subway",
+            "metro",
+            "station",
+            "train",
+            "halt",
+            "train",
+            "bus_station",
+            "bus",
+            "ferry_terminal",
+            "ferry",
+            "dock",
+            "boat",
+            "marina",
+            "boat",
+            "airport",
+            "airport",
+            "aerodrome",
+            "airport",
+            ""
+          ],
+          ""
+        ]
+      ],
+      "layout": {
+        "icon-image": [
+          "match",
+          [
+            "coalesce",
+            [
+              "get",
+              "subclass"
+            ],
+            [
+              "get",
+              "class"
+            ]
+          ],
+          "restaurant",
+          "restaurant",
+          "fast_food",
+          "burger",
+          "food_court",
+          "street-food",
+          "cafe",
+          "coffee",
+          "bakery",
+          "bakery",
+          "ice_cream",
+          "dessert",
+          "bar",
+          "cocktail",
+          "nightclub",
+          "club",
+          "pub",
+          "beer",
+          "beer",
+          "beer",
+          "hotel",
+          "hotel",
+          "hostel",
+          "hostel",
+          "guest_house",
+          "guesthouse",
+          "lodging",
+          "hotel",
+          "mall",
+          "mall",
+          "supermarket",
+          "supermarket",
+          "marketplace",
+          "market",
+          "museum",
+          "museum",
+          "art_gallery",
+          "gallery",
+          "artwork",
+          "gallery",
+          "attraction",
+          "landmark",
+          "monument",
+          "landmark",
+          "library",
+          "library",
+          "theatre",
+          "theatre",
+          "cinema",
+          "cinema",
+          "buddhist",
+          "temple",
+          "place_of_worship",
+          "temple",
+          "mosque",
+          "mosque",
+          "church",
+          "church",
+          "park",
+          "park",
+          "garden",
+          "garden",
+          "swimming_pool",
+          "swim",
+          "sports_centre",
+          "gym",
+          "atm",
+          "atm",
+          "bank",
+          "bank",
+          "pharmacy",
+          "pharmacy",
+          "hospital",
+          "hospital",
+          "clinic",
+          "hospital",
+          "police",
+          "police",
+          "post_office",
+          "post",
+          "school",
+          "school",
+          "university",
+          "school",
+          "toilets",
+          "toilet",
+          "fuel",
+          "fuel",
+          "charging_station",
+          "ev-charging",
+          "parking",
+          "parking",
+          "taxi",
+          "taxi",
+          "subway",
+          "metro",
+          "station",
+          "train",
+          "halt",
+          "train",
+          "bus_station",
+          "bus",
+          "ferry_terminal",
+          "ferry",
+          "dock",
+          "boat",
+          "marina",
+          "boat",
+          "airport",
+          "airport",
+          "aerodrome",
+          "airport",
+          ""
+        ],
+        "icon-size": [
+          "step",
+          [
+            "zoom"
+          ],
+          0.75,
+          16,
+          1
+        ],
+        "symbol-sort-key": [
+          "coalesce",
+          [
+            "get",
+            "rank"
+          ],
+          99
+        ],
+        "icon-allow-overlap": false,
+        "icon-padding": 10,
+        "text-field": [
+          "step",
+          [
+            "zoom"
+          ],
+          "",
+          13,
+          [
+            "coalesce",
+            [
+              "get",
+              "name:en"
+            ],
+            [
+              "get",
+              "name:latin"
+            ]
+          ]
+        ],
+        "text-font": [
+          "Nunito Bold"
+        ],
+        "text-size": 11,
+        "text-anchor": "top",
+        "text-offset": [
+          0,
+          1.3
+        ],
+        "text-max-width": 7,
+        "text-optional": true
       },
       "paint": {
         "text-color": "#ffffff",
@@ -2161,359 +2515,6 @@
           16,
           3
         ]
-      }
-    },
-    {
-      "id": "poi-transit",
-      "type": "symbol",
-      "source": "openmaptiles",
-      "source-layer": "poi",
-      "minzoom": 13,
-      "filter": [
-        "all",
-        [
-          "!=",
-          [
-            "coalesce",
-            [
-              "get",
-              "name:en"
-            ],
-            [
-              "get",
-              "name:latin"
-            ]
-          ],
-          null
-        ],
-        [
-          "match",
-          [
-            "get",
-            "class"
-          ],
-          [
-            "railway",
-            "ferry_terminal",
-            "airport"
-          ],
-          true,
-          false
-        ],
-        [
-          "!=",
-          [
-            "match",
-            [
-              "coalesce",
-              [
-                "get",
-                "subclass"
-              ],
-              [
-                "get",
-                "class"
-              ]
-            ],
-            "restaurant",
-            "restaurant",
-            "fast_food",
-            "burger",
-            "food_court",
-            "street-food",
-            "cafe",
-            "coffee",
-            "bakery",
-            "bakery",
-            "ice_cream",
-            "dessert",
-            "bar",
-            "cocktail",
-            "nightclub",
-            "club",
-            "pub",
-            "beer",
-            "beer",
-            "beer",
-            "hotel",
-            "hotel",
-            "hostel",
-            "hostel",
-            "guest_house",
-            "guesthouse",
-            "lodging",
-            "hotel",
-            "mall",
-            "mall",
-            "supermarket",
-            "supermarket",
-            "marketplace",
-            "market",
-            "museum",
-            "museum",
-            "art_gallery",
-            "gallery",
-            "artwork",
-            "gallery",
-            "attraction",
-            "landmark",
-            "monument",
-            "landmark",
-            "library",
-            "library",
-            "theatre",
-            "theatre",
-            "cinema",
-            "cinema",
-            "buddhist",
-            "temple",
-            "place_of_worship",
-            "temple",
-            "mosque",
-            "mosque",
-            "church",
-            "church",
-            "park",
-            "park",
-            "garden",
-            "garden",
-            "swimming_pool",
-            "swim",
-            "sports_centre",
-            "gym",
-            "atm",
-            "atm",
-            "bank",
-            "bank",
-            "pharmacy",
-            "pharmacy",
-            "hospital",
-            "hospital",
-            "clinic",
-            "hospital",
-            "police",
-            "police",
-            "post_office",
-            "post",
-            "school",
-            "school",
-            "university",
-            "school",
-            "toilets",
-            "toilet",
-            "fuel",
-            "fuel",
-            "charging_station",
-            "ev-charging",
-            "parking",
-            "parking",
-            "taxi",
-            "taxi",
-            "subway",
-            "metro",
-            "station",
-            "train",
-            "halt",
-            "train",
-            "bus_station",
-            "bus",
-            "ferry_terminal",
-            "ferry",
-            "dock",
-            "boat",
-            "marina",
-            "boat",
-            "airport",
-            "airport",
-            "aerodrome",
-            "airport",
-            ""
-          ],
-          ""
-        ]
-      ],
-      "layout": {
-        "icon-image": [
-          "match",
-          [
-            "coalesce",
-            [
-              "get",
-              "subclass"
-            ],
-            [
-              "get",
-              "class"
-            ]
-          ],
-          "restaurant",
-          "restaurant",
-          "fast_food",
-          "burger",
-          "food_court",
-          "street-food",
-          "cafe",
-          "coffee",
-          "bakery",
-          "bakery",
-          "ice_cream",
-          "dessert",
-          "bar",
-          "cocktail",
-          "nightclub",
-          "club",
-          "pub",
-          "beer",
-          "beer",
-          "beer",
-          "hotel",
-          "hotel",
-          "hostel",
-          "hostel",
-          "guest_house",
-          "guesthouse",
-          "lodging",
-          "hotel",
-          "mall",
-          "mall",
-          "supermarket",
-          "supermarket",
-          "marketplace",
-          "market",
-          "museum",
-          "museum",
-          "art_gallery",
-          "gallery",
-          "artwork",
-          "gallery",
-          "attraction",
-          "landmark",
-          "monument",
-          "landmark",
-          "library",
-          "library",
-          "theatre",
-          "theatre",
-          "cinema",
-          "cinema",
-          "buddhist",
-          "temple",
-          "place_of_worship",
-          "temple",
-          "mosque",
-          "mosque",
-          "church",
-          "church",
-          "park",
-          "park",
-          "garden",
-          "garden",
-          "swimming_pool",
-          "swim",
-          "sports_centre",
-          "gym",
-          "atm",
-          "atm",
-          "bank",
-          "bank",
-          "pharmacy",
-          "pharmacy",
-          "hospital",
-          "hospital",
-          "clinic",
-          "hospital",
-          "police",
-          "police",
-          "post_office",
-          "post",
-          "school",
-          "school",
-          "university",
-          "school",
-          "toilets",
-          "toilet",
-          "fuel",
-          "fuel",
-          "charging_station",
-          "ev-charging",
-          "parking",
-          "parking",
-          "taxi",
-          "taxi",
-          "subway",
-          "metro",
-          "station",
-          "train",
-          "halt",
-          "train",
-          "bus_station",
-          "bus",
-          "ferry_terminal",
-          "ferry",
-          "dock",
-          "boat",
-          "marina",
-          "boat",
-          "airport",
-          "airport",
-          "aerodrome",
-          "airport",
-          ""
-        ],
-        "icon-size": [
-          "step",
-          [
-            "zoom"
-          ],
-          0.75,
-          16,
-          1
-        ],
-        "symbol-sort-key": [
-          "coalesce",
-          [
-            "get",
-            "rank"
-          ],
-          99
-        ],
-        "icon-allow-overlap": false,
-        "icon-padding": 10,
-        "text-field": [
-          "step",
-          [
-            "zoom"
-          ],
-          "",
-          13,
-          [
-            "coalesce",
-            [
-              "get",
-              "name:en"
-            ],
-            [
-              "get",
-              "name:latin"
-            ]
-          ]
-        ],
-        "text-font": [
-          "Nunito Bold"
-        ],
-        "text-size": 11,
-        "text-anchor": "top",
-        "text-offset": [
-          0,
-          1.3
-        ],
-        "text-max-width": 7,
-        "text-optional": true
-      },
-      "paint": {
-        "text-color": "#ffffff",
-        "text-halo-color": "#0b0d24",
-        "text-halo-width": 1.4
       }
     }
   ]
