@@ -21,22 +21,44 @@ function resolvePalette(palette) {
   return ['custom', palette]
 }
 
+const DEFAULT_TILES = 'https://tiles.openfreemap.org/planet'
+
+// MapLibre rejects a relative sprite URL, so a relative base (e.g. '/maps/blip/')
+// is resolved against the page. Without a page (SSR, Node) it cannot be.
+function resolveBase(base) {
+  if (typeof base !== 'string') throw new Error(`base must be a string URL, got ${typeof base}`)
+  let url
+  try { url = new URL(base) } catch {
+    const href = globalThis.location?.href
+    if (!href) throw new Error(`base "${base}" is relative and there is no page location to resolve it against (server-side rendering or Node): pass an absolute URL, e.g. new URL("${base}", origin).href`)
+    url = new URL(base, href)
+  }
+  const root = url.href
+  return root.endsWith('/') ? root : `${root}/`
+}
+
 export function createStyle({
   palette = 'day',
   base = 'https://nembal.github.io/blip/dist/',
-  tiles = 'https://tiles.openfreemap.org/planet',
+  tiles = DEFAULT_TILES,
+  attribution,
   pois = 'transit',
   buildings3d = false,
 } = {}) {
   const [name, p] = resolvePalette(palette)
   if (!POIS.includes(pois)) throw new Error(`Unknown pois value "${pois}" (expected ${POIS.join(', ')})`)
   if (typeof buildings3d !== 'boolean') throw new Error(`buildings3d must be a boolean, got "${buildings3d}"`)
-  const root = base.endsWith('/') ? base : `${base}/`
+  if (attribution !== undefined && typeof attribution !== 'string') throw new Error(`attribution must be a string, got ${typeof attribution}`)
+  const root = resolveBase(base)
+  // Custom tiles: without an explicit attribution, the provider's TileJSON supplies it.
+  const credit = attribution ?? (tiles === DEFAULT_TILES ? ATTRIBUTION : undefined)
+  const source = { type: 'vector', url: tiles }
+  if (credit !== undefined) source.attribution = credit
   return {
     version: 8,
     name: `Blip ${name[0].toUpperCase()}${name.slice(1)}`,
     metadata: { 'blip:palette': name },
-    sources: { openmaptiles: { type: 'vector', url: tiles, attribution: ATTRIBUTION } },
+    sources: { openmaptiles: source },
     glyphs: `${root}fonts/{fontstack}/{range}.pbf`,
     sprite: `${root}sprites/blip`,
     layers: layers(p, { pois, buildings3d }),

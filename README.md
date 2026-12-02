@@ -1,5 +1,7 @@
 # Blip
 
+[![Tests](https://github.com/nembal/blip/actions/workflows/test.yml/badge.svg)](https://github.com/nembal/blip/actions/workflows/test.yml)
+
 **An open-world game-map look for [MapLibre](https://maplibre.org).** Flat saturated water, pale roads, blocky buildings, big outlined labels and pastel badge icons, in a day and a night palette. Blip is a map style plus a few small helpers: it works with free [OpenFreeMap](https://openfreemap.org) tiles out of the box, needs no API key and no build step, and is MIT licensed.
 
 **[Live demo](https://nembal.github.io/blip/)** · [Icon gallery](https://nembal.github.io/blip/demo/?gallery=1) · [Day style JSON](https://nembal.github.io/blip/dist/blip-day.json) · [Night style JSON](https://nembal.github.io/blip/dist/blip-night.json)
@@ -53,7 +55,7 @@ import { createStyle } from 'blip-map-style'
 const map = new maplibregl.Map({ container: 'map', style: createStyle({ palette: 'night', pois: 'all' }) })
 ```
 
-The package exports `createStyle`, `palettes` and `PALETTE_KEYS` from the root, plus `blip-map-style/overlays`, `blip-map-style/player-marker`, `blip-map-style/player-marker.css` and every built file under `blip-map-style/dist/*`. MapLibre GL JS (5 or newer) is a peer dependency; Blip never imports it itself.
+The package exports `createStyle`, `palettes` and `PALETTE_KEYS` from the root, plus `blip-map-style/overlays`, `blip-map-style/player-marker`, `blip-map-style/player-marker.css` and every built file under `blip-map-style/dist/*`. MapLibre GL JS (5 or newer) is a peer dependency; Blip never imports it at runtime. TypeScript declarations ship beside each module (`src/*.d.ts`, wired through the `types` export conditions); `createStyle()` returns maplibre-gl's `StyleSpecification`, so it passes to `new Map({ style })` and `setStyle()` without a cast.
 
 ## `createStyle(options)`
 
@@ -62,12 +64,13 @@ Builds a MapLibre style object (version 8). The two hosted JSON files are `creat
 | Option | Type | Default | What it does |
 |--------|------|---------|--------------|
 | `palette` | `'day'` \| `'night'` \| palette object | `'day'` | The colours. A palette object must have every key in `PALETTE_KEYS`; see below. |
-| `base` | string (URL) | `'https://nembal.github.io/blip/dist/'` | Where the fonts and sprite live: the style uses `${base}fonts/{fontstack}/{range}.pbf` and `${base}sprites/blip`. A missing trailing slash is added. |
+| `base` | string (URL) | `'https://nembal.github.io/blip/dist/'` | Where the fonts and sprite live: the style uses `${base}fonts/{fontstack}/{range}.pbf` and `${base}sprites/blip`. A missing trailing slash is added. MapLibre only accepts absolute sprite URLs, so a relative `base` such as `'/maps/blip/'` is resolved against the page (`location.href`); without a page (server-side rendering, Node) a relative `base` throws, so pass an absolute URL there. |
 | `tiles` | string (URL) | `'https://tiles.openfreemap.org/planet'` | TileJSON URL of a vector source in the [OpenMapTiles](https://openmaptiles.org/schema/) schema. |
+| `attribution` | string (HTML) | OpenFreeMap credit for the default `tiles`; none for custom `tiles` | Attribution on the tile source. With the default tiles it is the OpenFreeMap / OpenMapTiles / OpenStreetMap credit. With custom `tiles` and no `attribution`, Blip sets none, so MapLibre shows the attribution from your provider's TileJSON. A string is used as given. |
 | `pois` | `'none'` \| `'transit'` \| `'all'` | `'transit'` | Badge icons from the tiles' `poi` layer. `transit` draws stations, ferry piers and airports; `all` adds food, drink, sights, shops, stays, nature and services. |
 | `buildings3d` | boolean | `false` | Extrude buildings by their height. Tilt the map (`pitch`) to see it. |
 
-Unknown palette names, missing palette keys and unknown `pois` values throw, so mistakes fail loudly.
+Unknown palette names, missing palette keys, unknown `pois` values, a non-string `base` and a relative `base` with no page to resolve it against all throw, so mistakes fail loudly.
 
 ## Custom palette
 
@@ -160,19 +163,19 @@ locateButton.addEventListener('click', async () => {
 })
 ```
 
-- `start()` resolves `true` once location is on. Call it from a user tap: iOS only grants compass access inside a gesture.
+- `start()` resolves `true` once location is on, and `false` if it fails or `stop()` runs first. Call it from a user tap: iOS only grants compass access inside a gesture.
 - Geolocation needs HTTPS (or `localhost`); on plain HTTP `start()` resolves `false` with `'insecure'`.
-- `stop()` removes the marker and its listeners, `recenter()` turns `follow` back on, `getPosition()` returns the last `{ lng, lat, accuracy, heading }` or `null`.
-- Restyle it with CSS custom properties on `.blip-player`: `--blip-player-fill`, `--blip-player-ink`, `--blip-player-accent`. The `.blip-locate` class gives you the round locate button used in the demo.
+- `stop()` removes the marker and its listeners (a later `'denied'` error does the same), `recenter()` turns `follow` back on, `getPosition()` returns the last `{ lng, lat, accuracy, heading }` or `null`.
+- Restyle it with CSS custom properties, set on `:root`, the map container or any other ancestor: `--blip-player-fill`, `--blip-player-ink`, `--blip-player-accent`. The `.blip-locate` class gives you the round locate button used in the demo.
 
 ## Self-hosting
 
 The hosted URLs follow the `main` branch. For a fixed version, or to serve everything yourself:
 
 - **Pin a version** with a CDN copy of a tag: `createStyle({ base: 'https://cdn.jsdelivr.net/gh/nembal/blip@v0.2.0/dist/' })`.
-- **Serve it yourself:** copy `dist/` to your server and pass its URL as `base`, e.g. `createStyle({ base: '/maps/blip/' })`. `dist/` holds the two styles, `fonts/` (glyph PBFs plus `OFL.txt`), `sprites/` and `icons/`.
+- **Serve it yourself:** copy `dist/` (at least `fonts/` and `sprites/`) to your server and pass its URL as `base`, e.g. `createStyle({ base: 'https://example.com/maps/blip/' })`. In the browser a path such as `createStyle({ base: '/maps/blip/' })` also works: Blip resolves it against the page, because MapLibre rejects relative sprite URLs. When the style is built on the server (SSR), pass the absolute URL. `dist/` holds the two styles, `fonts/` (glyph PBFs plus the Nunito licence `OFL.txt`), `sprites/` and `icons/` (with `LICENSE.txt`, the Phosphor MIT notice). Copy the licence files along with the glyphs and icons.
 - **Use a static style file:** take `dist/blip-day.json` and change its `glyphs` and `sprite` URLs to your copy.
-- **Other tiles:** pass `tiles` with any TileJSON URL in the OpenMapTiles schema (MapTiler, your own Planetiler build, ...), and keep the attribution your provider requires.
+- **Other tiles:** pass `tiles` with any TileJSON URL in the OpenMapTiles schema (MapTiler, your own Planetiler build, ...). Blip then drops its OpenFreeMap credit and MapLibre shows the attribution from your provider's TileJSON; if the TileJSON has none, or you need different wording, pass it as `attribution`. Keep the attribution your provider requires.
 
 ## What is deliberately missing (and known limits)
 
@@ -187,7 +190,7 @@ The hosted URLs follow the `main` branch. For a fixed version, or to serve every
 
 ```sh
 npm install
-npm test              # node --test test/
+npm test              # node --test --test-concurrency=1 test/
 npm run build         # dist/blip-*.json, dist/icons/*, dist/sprites/*
 npm run validate      # checks both styles against the MapLibre style spec
 npm run demo          # serves the repo on http://localhost:4173 -> open /demo/
@@ -210,4 +213,4 @@ node scripts/shots.mjs  # 40-frame screenshot matrix (needs agent-browser) -> sh
 - **Tiles**: [OpenFreeMap](https://openfreemap.org).
 - **Renderer**: [MapLibre GL JS](https://maplibre.org), BSD-3-Clause (a peer dependency, not bundled).
 
-Each generated style carries the attribution `OpenFreeMap © OpenMapTiles Data from OpenStreetMap`; keep MapLibre's attribution control visible. Full licence texts and details are in [NOTICE.md](NOTICE.md).
+Each style generated with the default tiles carries the attribution `OpenFreeMap © OpenMapTiles Data from OpenStreetMap`; keep MapLibre's attribution control visible. Full licence texts and details are in [NOTICE.md](NOTICE.md).

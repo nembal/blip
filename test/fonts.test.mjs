@@ -19,3 +19,7 @@ test('label fields use name:en / name:latin only (no local-script fallback)', ()
     assert.ok(f.includes('name:en') && f.includes('name:latin'), f)
   }
 })
+
+test('the OFL licence ships beside the glyphs', () => {
+  assert.ok(statSync('dist/fonts/OFL.txt').size > 0)
+})

@@ -29,3 +29,41 @@ test('base with and without trailing slash give the same URLs', () => {
   assert.equal(a.sprite, 'https://x.test/blip/sprites/blip')
   assert.equal(a.glyphs, b.glyphs); assert.equal(a.sprite, b.sprite)
 })
+
+// --- base: MapLibre only accepts an absolute sprite URL ---
+const withLocation = (href, fn) => {
+  const d = Object.getOwnPropertyDescriptor(globalThis, 'location')
+  Object.defineProperty(globalThis, 'location', { value: { href }, configurable: true, writable: true })
+  try { return fn() } finally { if (d) Object.defineProperty(globalThis, 'location', d); else delete globalThis.location }
+}
+test('a relative base resolves against the page location', () => {
+  const s = withLocation('https://site.test/city/page', () => createStyle({ base: '/maps/blip/' }))
+  assert.equal(s.sprite, 'https://site.test/maps/blip/sprites/blip')
+  assert.equal(s.glyphs, 'https://site.test/maps/blip/fonts/{fontstack}/{range}.pbf')
+  const r = withLocation('https://site.test/a/b/', () => createStyle({ base: '../dist' }))
+  assert.equal(r.sprite, 'https://site.test/a/dist/sprites/blip')
+})
+test('a relative base without a page location (SSR, Node) throws naming it', () => {
+  assert.equal(globalThis.location, undefined)
+  assert.throws(() => createStyle({ base: '/maps/blip/' }), (e) => /"\/maps\/blip\/"/.test(e.message) && /absolute/.test(e.message))
+})
+test('a non-string base throws', () => {
+  assert.throws(() => createStyle({ base: 42 }), /base must be a string/)
+  assert.throws(() => createStyle({ base: new URL('https://x.test/') }), /base must be a string/)
+})
+
+// --- attribution follows the tile source ---
+test('default tiles carry the OpenFreeMap attribution', () => {
+  const a = createStyle().sources.openmaptiles.attribution
+  assert.match(a, /OpenFreeMap/); assert.match(a, /OpenMapTiles/); assert.match(a, /OpenStreetMap/)
+})
+test('custom tiles without an attribution leave it to the provider TileJSON', () => {
+  const src = createStyle({ tiles: 'https://tiles.example/planet.json' }).sources.openmaptiles
+  assert.equal(src.url, 'https://tiles.example/planet.json')
+  assert.ok(!('attribution' in src))
+})
+test('an explicit attribution is used as given', () => {
+  assert.equal(createStyle({ tiles: 'https://t.example/x.json', attribution: '© Me' }).sources.openmaptiles.attribution, '© Me')
+  assert.equal(createStyle({ attribution: '© Default tiles, mine' }).sources.openmaptiles.attribution, '© Default tiles, mine')
+  assert.throws(() => createStyle({ attribution: 5 }), /attribution must be a string/)
+})

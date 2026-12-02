@@ -27,7 +27,8 @@ test('every export path in package.json exists', () => {
   const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'))
   const targets = Object.entries(pkg.exports)
   assert.ok(targets.length > 0)
-  for (const [key, target] of targets) {
+  for (const [key, entry] of targets) {
+    const target = typeof entry === 'string' ? entry : entry.default
     // "./dist/*" maps a directory: check the directory and one real file under it.
     const path = target.includes('*') ? target.slice(0, target.indexOf('*')) : target
     assert.ok(statSync(new URL(`../${path}`, import.meta.url)), `${key} -> ${target}`)
@@ -42,4 +43,32 @@ test('the files list ships everything a git or npm install needs', () => {
     assert.ok(pkg.files.includes(f), `files lists ${f}`)
     assert.ok(statSync(new URL(`../${f}`, import.meta.url)), `${f} exists`)
   }
+})
+
+test('every JavaScript export has a types condition pointing at a .d.ts that exists', () => {
+  const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'))
+  const js = Object.entries(pkg.exports).filter(([, e]) => (typeof e === 'string' ? e : e.default).endsWith('.mjs'))
+  assert.deepEqual(js.map(([k]) => k), ['.', './overlays', './player-marker'])
+  for (const [key, entry] of js) {
+    assert.equal(typeof entry, 'object', `${key} uses conditions`)
+    assert.equal(Object.keys(entry)[0], 'types', `${key}: types comes first`)
+    assert.equal(entry.types, entry.default.replace(/\.mjs$/, '.d.ts'))
+    assert.ok(statSync(new URL(`../${entry.types}`, import.meta.url)).size > 0, entry.types)
+  }
+  assert.equal(pkg.types, pkg.exports['.'].types)
+})
+
+test('the Palette type lists every PALETTE_KEYS key', async () => {
+  const { PALETTE_KEYS } = await import('../src/index.mjs')
+  const dts = readFileSync(new URL('../src/index.d.ts', import.meta.url), 'utf8')
+  const body = dts.match(/export interface Palette \{([\s\S]*?)\n\}/)[1]
+  const keys = [...body.matchAll(/^\s*(\w+): string/gm)].map((m) => m[1])
+  assert.deepEqual(keys, PALETTE_KEYS)
+})
+
+test('npm test runs the test files one at a time (the build test rewrites dist/)', () => {
+  const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'))
+  assert.match(pkg.scripts.test, /--test-concurrency=1/)
+  assert.match(pkg.scripts.demo, /localhost|127\.0\.0\.1/)
+  assert.match(pkg.scripts.demo, /serve@\d+/)
 })

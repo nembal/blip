@@ -19,7 +19,8 @@ third-party work that Blip ships or depends on, with its own licence.
 
 The badge glyphs in `dist/icons/` and `dist/sprites/` are drawn from Phosphor Icons
 (https://phosphoricons.com, package `@phosphor-icons/core`), used under the MIT License.
-The badge frame around them is Blip's own and is released under CC0.
+The badge frame around them is Blip's own and is released under CC0. The build
+copies the text below into `dist/icons/LICENSE.txt`, so it travels with the icons.
 
 ```
 MIT License
@@ -60,8 +61,8 @@ Copyright 2014 The Nunito Project Authors (https://github.com/googlefonts/nunito
 
 Blip is a style: it ships no map data. By default it reads vector tiles from
 OpenFreeMap (https://openfreemap.org), which are built from OpenStreetMap data
-in the OpenMapTiles schema. Every style Blip generates carries the attribution
-these require, and MapLibre shows it in the map corner:
+in the OpenMapTiles schema. Every style Blip generates for these default tiles
+carries the attribution they require, and MapLibre shows it in the map corner:
 
 > OpenFreeMap © OpenMapTiles Data from OpenStreetMap
 
@@ -71,7 +72,9 @@ these require, and MapLibre shows it in the map corner:
   https://www.openmaptiles.org/ and https://github.com/openmaptiles/openmaptiles
 - **OpenFreeMap** is a free, public tile host by Zsolt Ero, with no SLA:
   https://openfreemap.org. If you point Blip at other tiles (the `tiles`
-  option), keep the attribution your provider asks for.
+  option), Blip leaves this credit out and MapLibre shows the attribution from
+  your provider's TileJSON instead; pass the `attribution` option when the
+  TileJSON has none. Keep the attribution your provider asks for.
 
 Do not remove the attribution control from a map that uses these tiles.
 
