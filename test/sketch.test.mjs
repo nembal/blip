@@ -84,16 +84,15 @@ test('the input is never mutated', () => {
   assert.deepEqual(fc, before)
 })
 
-test('rings stay closed, and holes and multipolygon parts are sketched too', () => {
+test('rings stay closed; multipolygon parts are sketched, holes are kept', () => {
   const outer = square(1000), hole = square(300).map(([x, y]) => [x + 0.002, y + 0.002])
   const g = sketch({ type: 'MultiPolygon', coordinates: [[outer, hole], [square(400).map(([x, y]) => [x + 0.02, y])]] }, { seed: 1 })
   assert.equal(g.type, 'MultiPolygon')
   assert.equal(g.coordinates.length, 2)
   assert.equal(g.coordinates[0].length, 2)
-  for (const poly of g.coordinates) for (const ring of poly) {
-    assert.deepEqual(ring[0], ring.at(-1))
-    assert.ok(ring.length > 5)
-  }
+  for (const poly of g.coordinates) for (const ring of poly) assert.deepEqual(ring[0], ring.at(-1))
+  assert.ok(g.coordinates[0][0].length > 5 && g.coordinates[1][0].length > 5, 'outer rings sketched')
+  assert.deepEqual(g.coordinates[0][1], hole, 'the hole is kept')
 })
 
 test('line endpoints stay put, and the line is densified and smoothed', () => {
@@ -194,4 +193,81 @@ test('bad options throw', () => {
   assert.throws(() => sketch(f, { spacing: 0 }), /spacing/)
   assert.throws(() => sketch(f, { smoothing: 1.5 }), /smoothing/)
   assert.throws(() => sketch(null), TypeError)
+})
+
+// --- fix round 1 ---
+const countPoints = (g) => JSON.stringify(g.coordinates).split('],[').length
+
+test('a ring across the antimeridian stays small: longitudes are unwrapped before projecting', () => {
+  const d = 100 / (M * Math.cos((LAT * Math.PI) / 180)) // 100 m
+  const ring = [[180 - d, LAT], [-180 + d, LAT], [-180 + d, LAT + 0.0018], [180 - d, LAT + 0.0018], [180 - d, LAT]]
+  const t0 = Date.now()
+  const out = sketch({ type: 'Polygon', coordinates: [ring] }, { seed: 1 }).coordinates[0]
+  assert.ok(Date.now() - t0 < 1000)
+  assert.ok(out.length < 400, `${out.length} points`)
+  assert.deepEqual(out[0], out.at(-1))
+  for (let i = 1; i < out.length; i++) assert.ok(Math.abs(out[i][0] - out[i - 1][0]) < 0.01, 'no jump across the world')
+  const line = sketch({ type: 'LineString', coordinates: [[179.999, LAT], [-179.999, LAT]] }).coordinates
+  assert.ok(line.length < 100, `${line.length} points`)
+  assert.deepEqual(line[0], [179.999, LAT])
+})
+
+test('points per path are capped: densify never makes more than 5000 before smoothing', () => {
+  const big = square(2_000_000) // 8000 km of perimeter: 320 000 points at 25 m
+  assert.ok(countPoints(sketch({ type: 'Polygon', coordinates: [big] }, { smoothing: 0, seed: 1 })) <= 5000 + 5)
+  assert.ok(countPoints(sketch({ type: 'Polygon', coordinates: [big] }, { seed: 1 })) <= 4 * (5000 + 5))
+})
+
+test('the amplitude clamp is rotation-invariant: a 6 m wide diagonal 1 km strip never self-intersects', () => {
+  const c = Math.cos((LAT * Math.PI) / 180)
+  const p = ([e, n]) => [LNG + e / (M * c), LAT + n / M]
+  const L = 1000 / Math.SQRT2, w = 3 / Math.SQRT2 // along the diagonal, 6 m across
+  const strip = [[-w, w], [L - w, L + w], [L + w, L - w], [w, -w], [-w, w]].map(p)
+  for (const seed of [1, 2, 3, 4, 5, 6, 7, 8]) {
+    const out = sketch(area(strip), { seed }).geometry.coordinates[0]
+    assert.ok(!selfIntersects(out), `seed ${seed}`)
+  }
+})
+
+test('polygon holes are copied through, not wobbled', () => {
+  const hole = square(300).map(([x, y]) => [x + 0.002, y + 0.002])
+  const g = sketch({ type: 'Polygon', coordinates: [square(1000), hole] }, { seed: 1 })
+  assert.deepEqual(g.coordinates[1], hole)
+  assert.notEqual(g.coordinates[1], hole, 'a copy')
+  assert.ok(g.coordinates[0].length > 100)
+})
+
+test('bbox is dropped from the output, and short paths are copies', () => {
+  const f = { ...area(square(500)), bbox: [0, 0, 1, 1] }
+  f.geometry = { ...f.geometry, bbox: [0, 0, 1, 1] }
+  const fc = sketch({ type: 'FeatureCollection', bbox: [0, 0, 1, 1], features: [f] })
+  assert.equal('bbox' in fc, false)
+  assert.equal('bbox' in fc.features[0], false)
+  assert.equal('bbox' in fc.features[0].geometry, false)
+  const one = { type: 'LineString', coordinates: [[1, 2]] }
+  const out = sketch(one)
+  assert.deepEqual(out.coordinates, [[1, 2]])
+  assert.notEqual(out.coordinates, one.coordinates)
+  assert.notEqual(out.coordinates[0], one.coordinates[0])
+})
+
+test('the default amplitude is 16 m', () => {
+  const f = area(square(1000))
+  assert.deepEqual(sketch(f, { seed: 2 }), sketch(f, { seed: 2, amplitude: 16 }))
+  const d = maxDisplacement(square(1000), sketch(f, { seed: 2 }).geometry.coordinates[0], LAT)
+  assert.ok(d > 10 && d <= 16 * 1.2, `${d.toFixed(1)} m`)
+})
+
+test('pass: 2 is a second hand: the same line, retraced a few metres off, still deterministic', () => {
+  const f = area(square(1000), { kind: 'area', title: 'Chinatown' })
+  const one = sketch(f).geometry.coordinates[0], two = sketch(f, { pass: 2 }).geometry.coordinates[0]
+  assert.deepEqual(sketch(f, { pass: 2 }), sketch(f, { pass: 2 }))
+  assert.notDeepEqual(one, two)
+  assert.equal(one.length, two.length)
+  const f2 = toXY(LAT)
+  const gaps = one.map((p, i) => Math.hypot(...f2(p).map((v, k) => v - f2(two[i])[k])))
+  const mean = gaps.reduce((a, b) => a + b) / gaps.length
+  assert.ok(mean > 1 && Math.max(...gaps) <= 16 * 0.75, `mean ${mean.toFixed(1)} m, max ${Math.max(...gaps).toFixed(1)} m`)
+  assert.ok(maxDisplacement(square(1000), two, LAT) <= 16 * 1.5)
+  assert.throws(() => sketch(f, { pass: 0 }), /pass/)
 })

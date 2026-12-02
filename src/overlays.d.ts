@@ -27,6 +27,8 @@ export interface HighlightLayersOptions {
   idPrefix?: string
   /** Default 'clean'. An unknown value throws. */
   style?: HighlightStyle
+  /** Source of the 'sketch' trace layers (`-area-trace`, `-street-trace`). Default: sourceId. Feed it `sketch(data, { pass: 2 })` for a second pass with its own wobble. */
+  traceSource?: string
 }
 
 /**

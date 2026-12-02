@@ -80,6 +80,8 @@ export const highlights = {
   violet: '#a064ff',
 }
 export const highlightText = '#ffffff'
+// Halo of area titles: dark ink, so a title reads on its own tinted area.
+export const highlightInk = '#1c1b2e'
 
 // The live player marker (see player-marker.mjs). One set for both styles: a
 // white arrow with a dark outline reads on pale day land and on navy night land.

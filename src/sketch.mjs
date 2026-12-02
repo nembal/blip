@@ -14,8 +14,16 @@ const M_PER_DEG = 111320
 // Wavelengths (metres) and weights of the three sines. The weights sum to 1, so
 // the offset never exceeds the amplitude.
 const WAVES = [[340, 0.6], [190, 0.28], [110, 0.12]]
-// A small ring wobbles at most this share of its shortest bbox side.
+// A second pass (option pass > 1) adds these, reseeded per pass: the same line,
+// retraced a few metres off, like a hand going over it again.
+const RETRACE = [[160, 0.2], [90, 0.1]]
+// A small ring wobbles at most this share of its shortest bbox side, and at
+// most RING_WIDTH times its mean width (2·area/perimeter), which does not
+// change when the shape is rotated: a thin diagonal strip stays a strip.
 const CLAMP = 0.15
+const RING_WIDTH = 0.25
+// Densify makes at most this many points per path (the spacing grows to fit).
+const MAX_POINTS = 5000
 // Lines ease the wobble in and out over this many metres, so their ends stay put.
 const TAPER_M = 120
 
@@ -39,14 +47,16 @@ function rng(seed) {
 }
 const seedOf = (v) => (typeof v === 'number' && Number.isFinite(v) ? hash(`n:${v}`) : hash(`s:${String(v ?? '')}`))
 
-function checkOptions({ amplitude = 10, spacing = 25, smoothing = 2, seed } = {}) {
+function checkOptions({ amplitude = 16, spacing = 25, smoothing = 2, seed, pass = 1 } = {}) {
   if (!(typeof amplitude === 'number' && Number.isFinite(amplitude) && amplitude >= 0))
     throw new TypeError(`blip sketch: amplitude must be a number of metres >= 0, got ${String(amplitude)}`)
   if (!(typeof spacing === 'number' && Number.isFinite(spacing) && spacing > 0))
     throw new TypeError(`blip sketch: spacing must be a number of metres > 0, got ${String(spacing)}`)
   if (!(Number.isInteger(smoothing) && smoothing >= 0 && smoothing <= 6))
     throw new TypeError(`blip sketch: smoothing must be a whole number of rounds from 0 to 6, got ${String(smoothing)}`)
-  return { amplitude, spacing, smoothing, seed }
+  if (!(Number.isInteger(pass) && pass >= 1))
+    throw new TypeError(`blip sketch: pass must be a whole number >= 1, got ${String(pass)}`)
+  return { amplitude, spacing, smoothing, seed, pass }
 }
 
 // --- one ring or line, in local metres ---
@@ -77,7 +87,7 @@ function chaikin(pts, closed) {
 }
 
 // Offsets each point along its normal by the wobble at its arc length.
-function wobble(pts, closed, amplitude, random) {
+function wobble(pts, closed, amplitude, random, retrace) {
   const n = pts.length
   const s = [0]
   for (let i = 1; i < n; i++) s.push(s[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]))
@@ -89,6 +99,12 @@ function wobble(pts, closed, amplitude, random) {
     const freq = closed ? Math.max(k + 1, Math.round(total / len)) / total : 1 / len
     return { freq, w, phase: random() * 2 * Math.PI }
   })
+  if (retrace) {
+    for (const [len, w] of RETRACE) {
+      const freq = closed ? Math.max(1, Math.round(total / len)) / total : 1 / len
+      waves.push({ freq, w, phase: retrace() * 2 * Math.PI })
+    }
+  }
   const taper = (si) => {
     if (closed) return 1
     const t = Math.min(1, Math.min(si, total - si) / Math.min(TAPER_M, total / 2))
@@ -112,36 +128,75 @@ function wobble(pts, closed, amplitude, random) {
   return out
 }
 
-function sketchPath(coords, closed, opts, random) {
-  if (!Array.isArray(coords) || coords.length < 2) return coords
+const copyPath = (coords) => (Array.isArray(coords) ? coords.map((c) => (Array.isArray(c) ? c.slice() : c)) : coords)
+
+// Each longitude within 180° of the one before, so a path across the
+// antimeridian stays short instead of running round the world.
+function unwrap(coords) {
+  const out = [coords[0].slice(0, 2)]
+  for (let i = 1; i < coords.length; i++) {
+    let x = coords[i][0]
+    const prev = out[i - 1][0]
+    x += 360 * Math.round((prev - x) / 360)
+    out.push([x, coords[i][1]])
+  }
+  return out
+}
+
+// Twice the area over the perimeter: the mean width of a ring, in metres.
+function meanWidth(pts) {
+  let a = 0, per = 0
+  for (let i = 0; i < pts.length - 1; i++) {
+    const [ax, ay] = pts[i], [bx, by] = pts[i + 1]
+    a += ax * by - bx * ay
+    per += Math.hypot(bx - ax, by - ay)
+  }
+  return per > 0 ? Math.abs(a) / per : 0 // |a| is twice the area
+}
+
+function sketchPath(coords, closed, opts, random, retrace) {
+  if (!Array.isArray(coords) || coords.length < 2) return copyPath(coords)
+  const ll = unwrap(coords)
   // Local equirectangular metres around the path's mean latitude: fine at city scale.
-  const lat0 = coords.reduce((a, c) => a + c[1], 0) / coords.length
+  const lat0 = ll.reduce((a, c) => a + c[1], 0) / ll.length
   const kx = M_PER_DEG * Math.cos((lat0 * Math.PI) / 180), ky = M_PER_DEG
-  const [x0, y0] = coords[0]
-  let pts = coords.map(([x, y]) => [(x - x0) * kx, (y - y0) * ky])
+  const [x0, y0] = ll[0]
+  let pts = ll.map(([x, y]) => [(x - x0) * kx, (y - y0) * ky])
   if (closed && (pts[0][0] !== pts.at(-1)[0] || pts[0][1] !== pts.at(-1)[1])) pts.push(pts[0])
   let amplitude = opts.amplitude
   if (closed) {
     const xs = pts.map((p) => p[0]), ys = pts.map((p) => p[1])
-    amplitude = Math.min(amplitude, CLAMP * Math.min(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)))
+    const side = Math.min(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys))
+    amplitude = Math.min(amplitude, CLAMP * side, RING_WIDTH * meanWidth(pts))
   }
-  pts = wobble(densify(pts, opts.spacing), closed, amplitude, random)
+  let length = 0
+  for (let i = 1; i < pts.length; i++) length += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1])
+  const spacing = Math.max(opts.spacing, length / Math.max(1, MAX_POINTS - pts.length))
+  pts = wobble(densify(pts, spacing), closed, amplitude, random, retrace)
   for (let i = 0; i < opts.smoothing; i++) pts = chaikin(pts, closed)
   const out = pts.map(([x, y]) => [round6(x0 + x / kx), round6(y0 + y / ky)])
   if (closed) out[out.length - 1] = out[0]
-  else { out[0] = coords[0].slice(0, 2); out[out.length - 1] = coords.at(-1).slice(0, 2) }
+  else { out[0] = ll[0]; out[out.length - 1] = ll.at(-1) }
   return out
 }
+
+// Holes keep their shape: a wobbling hole could cross the wobbling outer ring.
+const polygon = (rings, opts, random, retrace) =>
+  rings.map((r, i) => (i === 0 ? sketchPath(r, true, opts, random, retrace) : copyPath(r)))
+
+const noBbox = ({ bbox, ...rest }) => rest
 
 function sketchGeometry(g, opts, seed) {
   if (!g || typeof g !== 'object') return g
   const random = rng(seed)
+  const retrace = opts.pass > 1 ? rng(hash(`${seed}:pass:${opts.pass}`)) : null
+  const path = (c, closed) => sketchPath(c, closed, opts, random, retrace)
   switch (g.type) {
-    case 'LineString': return { ...g, coordinates: sketchPath(g.coordinates, false, opts, random) }
-    case 'MultiLineString': return { ...g, coordinates: g.coordinates.map((l) => sketchPath(l, false, opts, random)) }
-    case 'Polygon': return { ...g, coordinates: g.coordinates.map((r) => sketchPath(r, true, opts, random)) }
-    case 'MultiPolygon': return { ...g, coordinates: g.coordinates.map((p) => p.map((r) => sketchPath(r, true, opts, random))) }
-    case 'GeometryCollection': return { ...g, geometries: g.geometries.map((x, i) => sketchGeometry(x, opts, hash(`${seed}:${i}`))) }
+    case 'LineString': return { ...noBbox(g), coordinates: path(g.coordinates, false) }
+    case 'MultiLineString': return { ...noBbox(g), coordinates: g.coordinates.map((l) => path(l, false)) }
+    case 'Polygon': return { ...noBbox(g), coordinates: polygon(g.coordinates, opts, random, retrace) }
+    case 'MultiPolygon': return { ...noBbox(g), coordinates: g.coordinates.map((p) => polygon(p, opts, random, retrace)) }
+    case 'GeometryCollection': return { ...noBbox(g), geometries: g.geometries.map((x, i) => sketchGeometry(x, opts, hash(`${seed}:${i}`))) }
     default: return structuredClone(g)
   }
 }
@@ -150,7 +205,7 @@ function sketchFeature(f, opts) {
   const p = f.properties ?? {}
   const key = opts.seed ?? f.id ?? p.id ?? p.title
   return {
-    ...f,
+    ...noBbox(f),
     properties: f.properties == null ? f.properties : structuredClone(f.properties),
     geometry: sketchGeometry(f.geometry, opts, seedOf(key)),
   }
@@ -163,7 +218,7 @@ function sketchFeature(f, opts) {
 export function sketch(geojson, options = {}) {
   const opts = checkOptions(options)
   if (!geojson || typeof geojson !== 'object') throw new TypeError('blip sketch: expected a GeoJSON Feature, FeatureCollection or Geometry')
-  if (geojson.type === 'FeatureCollection') return { ...geojson, features: geojson.features.map((f) => sketchFeature(f, opts)) }
+  if (geojson.type === 'FeatureCollection') return { ...noBbox(geojson), features: geojson.features.map((f) => sketchFeature(f, opts)) }
   if (geojson.type === 'Feature') return sketchFeature(geojson, opts)
   return sketchGeometry(geojson, opts, seedOf(opts.seed))
 }

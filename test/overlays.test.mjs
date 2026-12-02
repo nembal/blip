@@ -144,3 +144,30 @@ test('label layers need a non-empty title', () => {
     assert.ok(!draws({ kind }), `${id} skips a missing title`)
   }
 })
+
+// --- fix round 1 ---
+test('the sketch trace is a visible second pass, and may come from its own (re-sketched) source', () => {
+  const by = Object.fromEntries(highlightLayers('hl', { style: 'sketch' }).map((l) => [l.id, l]))
+  const t = by['hl-area-trace'].paint
+  assert.ok(t['line-width'] >= 1.5 && t['line-opacity'] >= 0.7, 'strong enough to read as ink')
+  assert.equal(by['hl-area-trace'].source, 'hl')
+  const two = Object.fromEntries(highlightLayers('hl', { style: 'sketch', traceSource: 'hl-pass2' }).map((l) => [l.id, l]))
+  assert.equal(two['hl-area-trace'].source, 'hl-pass2')
+  assert.equal(two['hl-street-trace'].source, 'hl-pass2')
+  for (const id of ['hl-area-fill', 'hl-area-edge', 'hl-street-core', 'hl-area-label']) assert.equal(two[id].source, 'hl')
+  const s = createStyle()
+  s.sources.hl = { type: 'geojson', data: { type: 'FeatureCollection', features: [] } }
+  s.sources['hl-pass2'] = { type: 'geojson', data: { type: 'FeatureCollection', features: [] } }
+  s.layers.push(...highlightLayers('hl', { style: 'sketch', traceSource: 'hl-pass2' }))
+  assert.deepEqual(validateStyleMin(s), [])
+})
+
+test('area labels have a dark ink halo, so a gold title reads on a gold area, day and night', async () => {
+  const { highlightInk } = await import('../src/palettes.mjs')
+  assert.match(highlightInk, /^#[0-9a-f]{6}$/i)
+  for (const style of ['clean', 'sketch']) {
+    const l = highlightLayers('hl', { style }).find((x) => x.id === 'hl-area-label')
+    assert.equal(l.paint['text-halo-color'], highlightInk)
+    assert.ok(l.paint['text-halo-width'] >= 2)
+  }
+})
