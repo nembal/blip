@@ -741,134 +741,141 @@
     "height": 44,
     "pixelRatio": 1
   },
-  "sunset": {
+  "stupa": {
     "x": 240,
+    "y": 440,
+    "width": 40,
+    "height": 44,
+    "pixelRatio": 1
+  },
+  "sunset": {
+    "x": 280,
     "y": 440,
     "width": 40,
     "height": 44,
     "pixelRatio": 1
   },
   "supermarket": {
-    "x": 280,
+    "x": 320,
     "y": 440,
     "width": 40,
     "height": 44,
     "pixelRatio": 1
   },
   "swim": {
-    "x": 320,
+    "x": 360,
     "y": 440,
     "width": 40,
     "height": 44,
     "pixelRatio": 1
   },
   "taxi": {
-    "x": 360,
-    "y": 440,
+    "x": 0,
+    "y": 484,
     "width": 40,
     "height": 44,
     "pixelRatio": 1
   },
   "tea": {
-    "x": 0,
+    "x": 40,
     "y": 484,
     "width": 40,
     "height": 44,
     "pixelRatio": 1
   },
   "temple": {
-    "x": 40,
+    "x": 80,
     "y": 484,
     "width": 40,
     "height": 44,
     "pixelRatio": 1
   },
   "theatre": {
-    "x": 80,
+    "x": 120,
     "y": 484,
     "width": 40,
     "height": 44,
     "pixelRatio": 1
   },
   "toilet": {
-    "x": 120,
+    "x": 160,
     "y": 484,
     "width": 40,
     "height": 44,
     "pixelRatio": 1
   },
   "train": {
-    "x": 160,
-    "y": 484,
-    "width": 40,
-    "height": 44,
-    "pixelRatio": 1
-  },
-  "tram": {
     "x": 200,
     "y": 484,
     "width": 40,
     "height": 44,
     "pixelRatio": 1
   },
-  "treasure": {
+  "tram": {
     "x": 240,
     "y": 484,
     "width": 40,
     "height": 44,
     "pixelRatio": 1
   },
-  "trophy": {
+  "treasure": {
     "x": 280,
     "y": 484,
     "width": 40,
     "height": 44,
     "pixelRatio": 1
   },
-  "vegetarian": {
+  "trophy": {
     "x": 320,
     "y": 484,
     "width": 40,
     "height": 44,
     "pixelRatio": 1
   },
-  "viewpoint": {
+  "vegetarian": {
     "x": 360,
     "y": 484,
     "width": 40,
     "height": 44,
     "pixelRatio": 1
   },
-  "walk": {
+  "viewpoint": {
     "x": 0,
     "y": 528,
     "width": 40,
     "height": 44,
     "pixelRatio": 1
   },
-  "warning": {
+  "walk": {
     "x": 40,
     "y": 528,
     "width": 40,
     "height": 44,
     "pixelRatio": 1
   },
-  "wifi": {
+  "warning": {
     "x": 80,
     "y": 528,
     "width": 40,
     "height": 44,
     "pixelRatio": 1
   },
-  "wildlife": {
+  "wifi": {
     "x": 120,
     "y": 528,
     "width": 40,
     "height": 44,
     "pixelRatio": 1
   },
-  "wine": {
+  "wildlife": {
     "x": 160,
+    "y": 528,
+    "width": 40,
+    "height": 44,
+    "pixelRatio": 1
+  },
+  "wine": {
+    "x": 200,
     "y": 528,
     "width": 40,
     "height": 44,

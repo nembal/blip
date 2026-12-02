@@ -90,14 +90,14 @@ Every palette has the same keys, and day and night differ only by palette, so a 
 
 ## Icons
 
-125 badge icons in 11 families, each family with its own pastel colour. **[Browse them all](https://nembal.github.io/blip/demo/?gallery=1)**.
+126 badge icons in 11 families, each family with its own pastel colour. **[Browse them all](https://nembal.github.io/blip/demo/?gallery=1)**.
 
 | Family | Icons | Examples |
 |--------|------:|----------|
 | food | 12 | restaurant, street-food, noodles, burger, seafood |
 | drink | 10 | bar, cocktail, beer, rooftop, karaoke |
 | coffee | 8 | coffee, roastery, bakery, tea, brunch |
-| sight | 13 | temple, landmark, museum, viewpoint, palace |
+| sight | 14 | temple, stupa, landmark, museum, viewpoint, palace |
 | shop | 12 | shop, mall, market, night-market, bookshop |
 | transit | 15 | metro, train, bus, ferry, airport |
 | stay | 7 | hotel, hostel, guesthouse, apartment, resort |
@@ -118,6 +118,12 @@ Use them three ways:
 
 ```json
 "ramen": { "family": "food", "glyph": "bowl-steam" }
+```
+
+**A glyph Phosphor does not have** (the `stupa` is one): draw it as an SVG in [`icons/glyphs/`](icons/glyphs/) and point the entry at it with `"svg"` instead of `"glyph"`. Draw it on Phosphor's 256 × 256 grid (`viewBox="0 0 256 256"`), as solid filled shapes in `currentColor` with no strokes, styles, scripts or links, at the weight of Phosphor's fill set, so the badge treats it like any other glyph. A test checks each one. Custom glyphs are Blip's own work, under its MIT licence.
+
+```json
+"stupa": { "family": "sight", "svg": "glyphs/stupa.svg" }
 ```
 
 A new family needs one more line in [`icons/families.mjs`](icons/families.mjs) with its fill colour. To show a new POI class on the map, map the OpenMapTiles class to the icon name in [`src/poi-icons.mjs`](src/poi-icons.mjs).
@@ -285,7 +291,7 @@ node scripts/shots.mjs  # 40-frame screenshot matrix (needs agent-browser) -> sh
 
 - **Blip** code, styles and palettes: [MIT](LICENSE), © 2026 Balazs Nemethi.
 - **Badge frame** artwork (the tile behind each icon): Blip's own, [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/).
-- **Icon glyphs** inside the badges: [Phosphor Icons](https://phosphoricons.com), MIT.
+- **Icon glyphs** inside the badges: [Phosphor Icons](https://phosphoricons.com), MIT; the custom glyphs in `icons/glyphs/` (the `stupa`) are Blip's own, MIT.
 - **Label font**: [Nunito](https://github.com/googlefonts/nunito) by The Nunito Project Authors, SIL Open Font License 1.1 (`dist/fonts/OFL.txt`).
 - **Map data**: © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors, ODbL 1.0.
 - **Tile schema**: © [OpenMapTiles](https://www.openmaptiles.org/), CC-BY 4.0.

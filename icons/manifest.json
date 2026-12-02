@@ -33,6 +33,7 @@
   "brunch": { "family": "coffee", "glyph": "egg-crack" },
 
   "temple": { "family": "sight", "glyph": "hands-praying" },
+  "stupa": { "family": "sight", "svg": "glyphs/stupa.svg" },
   "landmark": { "family": "sight", "glyph": "map-pin" },
   "museum": { "family": "sight", "glyph": "bank" },
   "viewpoint": { "family": "sight", "glyph": "binoculars" },

@@ -1,8 +1,9 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { FAMILIES, INK } from '../icons/families.mjs'
-import { badgeSvg, loadGlyph, glyphExists } from '../icons/badge.mjs'
+import { badgeSvg, loadGlyph, glyphExists, entryGlyphExists, loadEntryGlyph } from '../icons/badge.mjs'
+import { poiIconFor } from '../src/poi-icons.mjs'
 
 const readJson = (p) => JSON.parse(readFileSync(new URL(`../${p}`, import.meta.url), 'utf8'))
 const manifest = readJson('icons/manifest.json')
@@ -20,8 +21,51 @@ test('manifest has the required names and at least 90 icons', () => {
   assert.ok(Object.keys(manifest).length >= 90)
 })
 test('every entry names a real family and a real glyph', () => {
-  const bad = Object.entries(manifest).filter(([, e]) => !FAMILIES[e.family] || !glyphExists(e.glyph))
+  const bad = Object.entries(manifest).filter(([, e]) => !FAMILIES[e.family] || !entryGlyphExists(e))
   assert.deepEqual(bad.map(([n]) => n), [])
+})
+test('every entry has exactly one of glyph (Phosphor) or svg (custom, under glyphs/)', () => {
+  const bad = Object.entries(manifest).filter(([, e]) => ('glyph' in e) === ('svg' in e))
+  assert.deepEqual(bad.map(([n]) => n), [])
+  for (const [n, e] of Object.entries(manifest)) {
+    if ('glyph' in e) assert.ok(glyphExists(e.glyph), `${n}: Phosphor glyph ${e.glyph}`)
+    else assert.match(e.svg, /^glyphs\/[a-z0-9-]+\.svg$/, `${n}: svg path`)
+  }
+})
+const customGlyphs = Object.entries(manifest).filter(([, e]) => 'svg' in e)
+test('custom glyphs are safe, recolourable 256x256 SVGs', () => {
+  assert.ok(customGlyphs.length >= 1)
+  for (const [n, e] of customGlyphs) {
+    const url = new URL(`../icons/${e.svg}`, import.meta.url)
+    assert.ok(existsSync(url), `${n}: ${e.svg} exists`)
+    const svg = readFileSync(url, 'utf8').trim()
+    assert.match(svg, /^<svg\s[^>]*xmlns="http:\/\/www\.w3\.org\/2000\/svg"[^>]*>[\s\S]*<\/svg>$/, `${n}: one svg element`)
+    assert.equal(svg.match(/<svg\b/g).length, 1, `${n}: no nested svg`)
+    assert.match(svg, /viewBox="0 0 256 256"/, `${n}: Phosphor grid`)
+    assert.doesNotMatch(svg, /<script|<foreignObject|<image|<use\b|\bon\w+=/i, `${n}: no script, images or handlers`)
+    assert.doesNotMatch(svg, /href=|url\(/i, `${n}: no external or internal references`)
+    assert.doesNotMatch(svg, /<style|\sstyle=|\sclass=/i, `${n}: no styles that fight recolouring`)
+    for (const [, v] of svg.matchAll(/\s(?:fill|stroke)="([^"]*)"/g)) assert.ok(['currentColor', 'none'].includes(v), `${n}: colour ${v}`)
+    assert.doesNotMatch(svg, /stroke-width|opacity/, `${n}: solid fill shapes only, like Phosphor fill`)
+    // Balanced tags: every opened element closes (a cheap well-formedness check).
+    const opens = [...svg.matchAll(/<([a-zA-Z]+)\b[^>]*?(\/?)>/g)].filter((m) => !m[2]).map((m) => m[1])
+    const closes = [...svg.matchAll(/<\/([a-zA-Z]+)>/g)].map((m) => m[1])
+    assert.deepEqual(opens.sort(), closes.sort(), `${n}: balanced tags`)
+    assert.ok(loadEntryGlyph(e).includes('<path'), `${n}: has shapes`)
+  }
+})
+test('the stupa is a custom sight glyph, in the badge and the sprite', () => {
+  assert.deepEqual(manifest.stupa, { family: 'sight', svg: 'glyphs/stupa.svg' })
+  const svg = badgeSvg({ glyphSvg: loadEntryGlyph(manifest.stupa), family: 'sight' })
+  assert.ok(svg.includes(FAMILIES.sight.fill))
+  assert.doesNotMatch(svg, /currentColor/, 'the glyph inherits INK, not currentColor')
+  assert.ok(readJson('dist/sprites/blip.json').stupa)
+  assert.ok(existsSync(new URL('../dist/icons/stupa.svg', import.meta.url)))
+})
+test('126 icons; buddhist POIs get the stupa, other places of worship keep the temple', () => {
+  assert.equal(Object.keys(manifest).length, 126)
+  assert.equal(poiIconFor({ class: 'place_of_worship', subclass: 'buddhist' }), 'stupa')
+  assert.equal(poiIconFor({ class: 'place_of_worship' }), 'temple')
 })
 test('each family has at least five icons', () => {
   const count = Object.fromEntries(Object.keys(FAMILIES).map((f) => [f, 0]))
@@ -53,4 +97,11 @@ test('dist/icons carries the Phosphor MIT notice and the CC0 frame line', () => 
   assert.match(text, /Copyright \(c\) 2023 Phosphor Icons/)
   assert.match(text, /Permission is hereby granted, free of charge/)
   assert.match(text, /badge frame.*CC0/i)
+  assert.match(text, /icons\/glyphs.*original.*MIT/is)
+  assert.match(text, /stupa/)
+})
+test('NOTICE.md says the custom glyphs are Blip\'s own MIT work', () => {
+  const text = readFileSync(new URL('../NOTICE.md', import.meta.url), 'utf8')
+  assert.match(text, /icons\/glyphs/)
+  assert.match(text, /stupa/)
 })

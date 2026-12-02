@@ -3,12 +3,15 @@
 Blip's own code, styles and palettes are released under the MIT License (see
 `LICENSE`). The badge frame artwork (the rounded, outlined tile behind every
 icon) is Blip's own and is dedicated to the public domain under CC0 1.0
-(https://creativecommons.org/publicdomain/zero/1.0/). Everything below is
+(https://creativecommons.org/publicdomain/zero/1.0/). The hand-made icon glyphs
+in `icons/glyphs/` (today: `stupa`) are Blip's original work, under Blip's MIT
+License like the code. Everything below is
 third-party work that Blip ships or depends on, with its own licence.
 
 | Part | Where | Source | Licence |
 |------|-------|--------|---------|
-| Icon glyphs | `dist/icons/`, `dist/sprites/` | Phosphor Icons | MIT |
+| Icon glyphs | `dist/icons/`, `dist/sprites/` | Phosphor Icons (all but the custom ones) | MIT |
+| Custom icon glyphs (`stupa`) | `icons/glyphs/`, inside `dist/icons/`, `dist/sprites/` | Blip (original work) | MIT |
 | Label font | `dist/fonts/`, `fonts/` | Nunito | SIL OFL 1.1 |
 | Map data (not shipped) | vector tiles at runtime | OpenStreetMap contributors | ODbL 1.0 |
 | Tile schema (not shipped) | layer and field names the style reads | OpenMapTiles | CC-BY 4.0 |
@@ -21,7 +24,9 @@ third-party work that Blip ships or depends on, with its own licence.
 ## Phosphor Icons
 
 The badge glyphs in `dist/icons/` and `dist/sprites/` are drawn from Phosphor Icons
-(https://phosphoricons.com, package `@phosphor-icons/core`), used under the MIT License.
+(https://phosphoricons.com, package `@phosphor-icons/core`), used under the MIT License,
+except the custom glyphs from `icons/glyphs/` (`stupa`), which are Blip's original work
+under Blip's own MIT License.
 The badge frame around them is Blip's own and is released under CC0. The build
 copies the text below into `dist/icons/LICENSE.txt`, so it travels with the icons.
 

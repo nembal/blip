@@ -32,7 +32,7 @@ export const POI_ICON = {
   library: 'library',
   theatre: 'theatre',
   cinema: 'cinema',
-  buddhist: 'temple',
+  buddhist: 'stupa',
   place_of_worship: 'temple',
   mosque: 'mosque',
   church: 'church',
