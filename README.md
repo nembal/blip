@@ -47,7 +47,7 @@ That is all: the style brings its own tiles (OpenFreeMap), fonts and icon sprite
 Blip is not on npm yet. Install it from GitHub, pinned to a tag:
 
 ```sh
-npm install github:nembal/blip#v0.4.0 maplibre-gl
+npm install github:nembal/blip#v0.4.1 maplibre-gl
 ```
 
 ```js
@@ -80,6 +80,7 @@ A palette is a flat object of colours. Start from one of the built-in ones and c
 import { createStyle, palettes, PALETTE_KEYS } from 'blip-map-style'
 
 const dusk = { ...palettes.night, water: '#5b3f9c', roadMotorway: '#ff8a5c', transit: '#7dffb3' }
+// Keys in OPTIONAL_PALETTE_KEYS (transitTunnel, the underground metro) may be left out.
 const style = createStyle({ palette: dusk })
 
 console.log(PALETTE_KEYS) // land, residential, commercial, ..., waterLabel, waterLabelHalo
@@ -250,7 +251,7 @@ enableInteraction(maplibregl, map, { details: async ({ name, lng, lat }, signal)
 
 The hosted URLs follow the `main` branch. For a fixed version, or to serve everything yourself:
 
-- **Pin a version** with a CDN copy of a tag: `createStyle({ base: 'https://cdn.jsdelivr.net/gh/nembal/blip@v0.4.0/dist/' })`.
+- **Pin a version** with a CDN copy of a tag: `createStyle({ base: 'https://cdn.jsdelivr.net/gh/nembal/blip@v0.4.1/dist/' })`.
 - **Serve it yourself:** copy `dist/` (at least `fonts/` and `sprites/`) to your server and pass its URL as `base`, e.g. `createStyle({ base: 'https://example.com/maps/blip/' })`. In the browser a path such as `createStyle({ base: '/maps/blip/' })` also works: Blip resolves it against the page, because MapLibre rejects relative sprite URLs. When the style is built on the server (SSR), pass the absolute URL. `dist/` holds the two styles, `fonts/` (glyph PBFs plus the Nunito licence `OFL.txt`), `sprites/` and `icons/` (with `LICENSE.txt`, the Phosphor MIT notice). Copy the licence files along with the glyphs and icons.
 - **Use a static style file:** take `dist/blip-day.json` and change its `glyphs` and `sprite` URLs to your copy.
 - **Other tiles:** pass `tiles` with any TileJSON URL in the OpenMapTiles schema (MapTiler, your own Planetiler build, ...). Blip then drops its OpenFreeMap credit and MapLibre shows the attribution from your provider's TileJSON; if the TileJSON has none, or you need different wording, pass it as `attribution`. Keep the attribution your provider requires.

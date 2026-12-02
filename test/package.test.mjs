@@ -34,7 +34,7 @@ test('every export path in package.json exists', () => {
     assert.ok(statSync(new URL(`../${path}`, import.meta.url)), `${key} -> ${target}`)
     if (target.includes('*')) assert.ok(statSync(new URL('../dist/blip-day.json', import.meta.url)).isFile())
   }
-  assert.equal(pkg.version, '0.4.0')
+  assert.equal(pkg.version, '0.4.1')
 })
 
 test('the files list ships everything a git or npm install needs', () => {
@@ -62,7 +62,7 @@ test('the Palette type lists every PALETTE_KEYS key', async () => {
   const { PALETTE_KEYS } = await import('../src/index.mjs')
   const dts = readFileSync(new URL('../src/index.d.ts', import.meta.url), 'utf8')
   const body = dts.match(/export interface Palette \{([\s\S]*?)\n\}/)[1]
-  const keys = [...body.matchAll(/^\s*(\w+): string/gm)].map((m) => m[1])
+  const keys = [...body.matchAll(/^\s*(\w+)\??: string/gm)].map((m) => m[1])
   assert.deepEqual(keys, PALETTE_KEYS)
 })
 

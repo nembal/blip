@@ -241,7 +241,8 @@ export function layers(p, { pois = 'transit', buildings3d = false } = {}) {
     // Metro / skytrain lines sit above the streets, in the one loud colour.
     // OpenMapTiles puts them in class `transit` (subclass subway, light_rail,
     // monorail, tram). Underground stretches (the MRT) are brunnel=tunnel and
-    // get their own faded, dashed layer so they read as "below the street".
+    // get their own solid layer in a deeper colour (transitTunnel) so they read
+    // as "below the street" without the faint dash that got lost on busy land.
     ...[false, true].map((underground) => ({
       id: underground ? 'transit-tunnel' : 'transit',
       type: 'line',
@@ -249,11 +250,10 @@ export function layers(p, { pois = 'transit', buildings3d = false } = {}) {
       'source-layer': 'transportation',
       minzoom: 11,
       filter: ['all', isLine, underground ? isTunnel : notTunnel, isClass('transit')],
-      layout: { 'line-cap': underground ? 'butt' : 'round', 'line-join': 'round' },
+      layout: { 'line-cap': 'round', 'line-join': 'round' },
       paint: {
-        'line-color': p.transit,
+        'line-color': underground ? p.transitTunnel ?? p.transit : p.transit,
         'line-width': width([11, 1], [15, 2.6], [18, 6]),
-        ...(underground ? { 'line-opacity': 0.5, 'line-dasharray': [2, 2] } : {}),
       },
     })),
 
