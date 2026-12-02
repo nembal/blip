@@ -1,6 +1,6 @@
 {
   "name": "blip-map-style",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "An open-world game-map look for MapLibre: flat saturated water, pale roads, blocky buildings, big outlined labels, badge icons. Day and night.",
   "keywords": [
     "maplibre",
@@ -72,6 +72,10 @@
       "default": "./src/interact.mjs"
     },
     "./interact.css": "./src/interact.css",
+    "./details": {
+      "types": "./src/details.d.ts",
+      "default": "./src/details.mjs"
+    },
     "./dist/*": "./dist/*"
   }
 }

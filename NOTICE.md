@@ -14,6 +14,9 @@ third-party work that Blip ships or depends on, with its own licence.
 | Tile schema (not shipped) | layer and field names the style reads | OpenMapTiles | CC-BY 4.0 |
 | Default tile host (not shipped) | `tiles.openfreemap.org` | OpenFreeMap | free service, see openfreemap.org |
 | Renderer (not shipped) | peer dependency, demo loads it from a CDN | MapLibre GL JS | BSD-3-Clause |
+| Card details (not shipped) | fetched at runtime when `details` is on | OpenStreetMap via the Overpass API | ODbL 1.0 |
+| Card summaries (not shipped) | fetched at runtime when `details` is on | Wikipedia | CC BY-SA 4.0 (text only) |
+| Card photos (not shipped) | fetched at runtime when `details` is on | Wikimedia Commons | each image under its own licence (see its file page) |
 
 ## Phosphor Icons
 
@@ -77,6 +80,29 @@ carries the attribution they require, and MapLibre shows it in the map corner:
   TileJSON has none. Keep the attribution your provider asks for.
 
 Do not remove the attribution control from a map that uses these tiles.
+
+## Card details: OpenStreetMap (Overpass API) and Wikipedia
+
+With the `details` option of `enableInteraction` on (it is off by default), a
+tapped badge's card is filled at runtime with data Blip does not ship:
+
+- **OpenStreetMap** opening hours, website, cuisine and phone, read through the
+  Overpass API (default `https://overpass-api.de/api/interpreter`). The data is
+  © OpenStreetMap contributors under the Open Database License (ODbL) 1.0:
+  https://www.openstreetmap.org/copyright
+- **Wikipedia** article summaries, under the Creative Commons
+  Attribution-ShareAlike 4.0 licence (https://creativecommons.org/licenses/by-sa/4.0/).
+  That licence covers the text only.
+- **Wikimedia Commons** lead images (served from upload.wikimedia.org), each
+  under its own licence and with its own author, as stated on its Commons file
+  page. They are not covered by Wikipedia's text licence.
+
+The card shows a credit line for each source it displays: "Summary: Wikipedia
+(CC BY-SA)" linking to the article, "Photo: Wikimedia Commons" linking to the
+image's file page (its licence and author), and "Details: © OpenStreetMap
+contributors" linking to the copyright page. Keep those credits visible.
+Nothing is fetched, and no name or coordinate leaves the browser, until a badge
+is tapped with `details` on.
 
 ## MapLibre GL JS
 
