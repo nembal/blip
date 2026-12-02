@@ -75,3 +75,13 @@ export const highlights = {
   violet: '#a064ff',
 }
 export const highlightText = '#ffffff'
+
+// The live player marker (see player-marker.mjs). One set for both styles: a
+// white arrow with a dark outline reads on pale day land and on navy night land.
+// src/player-marker.css repeats fill and ink as its default custom properties;
+// keep them equal to these values.
+export const player = {
+  fill: '#ffffff',
+  ink: '#1c1b2e',
+  accuracy: '#3d8bff', // accuracy circle on the map layer
+}

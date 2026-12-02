@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Blip</title>
 <link rel="stylesheet" href="../node_modules/maplibre-gl/dist/maplibre-gl.css">
+<link rel="stylesheet" href="../src/player-marker.css">
 <style>
   html, body, #map { height: 100%; margin: 0; }
   body { font: 14px/1.3 system-ui, sans-serif; background: #aab4bb; }
@@ -12,11 +13,15 @@
          border-radius: 999px; background: #6d3f73; }
   .bar button { border: 0; border-radius: 999px; padding: 8px 16px; font: inherit; font-weight: 600;
                 color: #fff; background: transparent; cursor: pointer; }
+  .locate { position: absolute; right: 16px; bottom: 92px; }
   .bar button[aria-pressed="true"] { background: #fff; color: #2a1830; }
 </style>
 </head>
 <body>
 <div id="map"></div>
+<button class="blip-locate locate" aria-label="Locate me" title="Locate me">
+  <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="5"/><path d="M12 1v5M12 18v5M1 12h5M18 12h5"/></svg>
+</button>
 <div class="bar">
   <button data-style="day" aria-pressed="true">Day</button>
   <button data-style="night" aria-pressed="false">Night</button>
@@ -24,6 +29,7 @@
 <script type="module">
   import * as maplibregl from '../node_modules/maplibre-gl/dist/maplibre-gl.mjs'
   import { createStyle } from '../src/index.mjs'
+  import { createPlayerMarker } from '../src/player-marker.mjs'
   import { highlightLayers, firstLabelLayerId } from '../src/overlays.mjs'
   // ?style=night&c=lng,lat&z=13 lets a link (or a screenshot script) open any view.
   // ?pois=none|transit|all picks the POI badges (default transit).
@@ -61,7 +67,24 @@
       for (const layer of highlightLayers('hl')) map.addLayer(layer, firstLabelLayerId(map.getStyle()))
     })
   }
+  // Live player marker. start() runs inside the tap (iOS needs that for the compass).
+  // ?fakegeo=lng,lat,heading is a test-only hook: it stubs navigator.geolocation and
+  // dispatches a deviceorientation event, so a headless browser can show the marker.
+  if (q.has('fakegeo')) {
+    const [glng, glat, ghead = 0] = q.get('fakegeo').split(',').map(Number)
+    Object.defineProperty(navigator, 'geolocation', { configurable: true, value: {
+      watchPosition: (ok) => {
+        setTimeout(() => ok({ coords: { longitude: glng, latitude: glat, accuracy: 60, heading: null } }), 50)
+        setTimeout(() => window.dispatchEvent(Object.assign(new Event('deviceorientation'), { alpha: 360 - ghead, absolute: true })), 100)
+        return 1 },
+      clearWatch() {} } })
+  }
+  const player = createPlayerMarker(maplibregl, map, { follow: true, onError: (r) => console.warn('locate:', r) })
+  document.querySelector('.locate').addEventListener('click', async () => {
+    if (await player.start()) player.recenter()
+  })
   window.map = map
+  window.player = player
 </script>
 </body>
 </html>
