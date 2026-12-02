@@ -78,7 +78,7 @@ export const highlightText = '#ffffff'
 
 // The live player marker (see player-marker.mjs). One set for both styles: a
 // white arrow with a dark outline reads on pale day land and on navy night land.
-// src/player-marker.css repeats fill and ink as its default custom properties;
+// src/player-marker.css repeats them as its var() fallbacks (the defaults);
 // keep them equal to these values.
 export const player = {
   fill: '#ffffff',

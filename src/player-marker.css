@@ -1,8 +1,8 @@
-/* Live player marker. fill and ink repeat `player` in src/palettes.mjs: keep them equal. */
+/* Live player marker. Restyle it by setting --blip-player-fill, --blip-player-ink
+   and --blip-player-accent on any ancestor (e.g. :root). The fallbacks below are
+   the defaults and repeat `player` in src/palettes.mjs: keep them equal
+   (fill = player.fill #ffffff, ink = player.ink #1c1b2e, accent = player.accuracy #3d8bff). */
 .blip-player {
-  --blip-player-fill: #ffffff;
-  --blip-player-ink: #1c1b2e;
-  --blip-player-accent: #3d8bff; /* equals player.accuracy in palettes.mjs */
   position: relative;
   width: 80px;
   height: 80px;
@@ -11,23 +11,23 @@
 .blip-player__ring {
   position: absolute; inset: 4px;
   border-radius: 50%;
-  background: color-mix(in srgb, var(--blip-player-accent) 45%, transparent);
-  border: 3px solid var(--blip-player-accent);
-  box-shadow: 0 0 0 1.5px var(--blip-player-ink);
+  background: color-mix(in srgb, var(--blip-player-accent, #3d8bff) 45%, transparent);
+  border: 3px solid var(--blip-player-accent, #3d8bff);
+  box-shadow: 0 0 0 1.5px var(--blip-player-ink, #1c1b2e);
   animation: blip-player-pulse 2s ease-out infinite;
 }
 .blip-player__arrow, .blip-player__dot { position: absolute; display: none; }
 .blip-player__arrow {
   left: 18px; top: 17px; /* 44x46 box centred on the 80px box */
-  fill: var(--blip-player-fill);
-  stroke: var(--blip-player-ink);
+  fill: var(--blip-player-fill, #ffffff);
+  stroke: var(--blip-player-ink, #1c1b2e);
   filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.5));
 }
 .blip-player__dot {
   left: 24px; top: 24px; width: 20px; height: 20px;
   border-radius: 50%;
-  background: var(--blip-player-fill);
-  border: 4px solid var(--blip-player-ink);
+  background: var(--blip-player-fill, #ffffff);
+  border: 4px solid var(--blip-player-ink, #1c1b2e);
   filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.5));
 }
 .blip-player--arrow .blip-player__arrow { display: block; }

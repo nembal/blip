@@ -10,7 +10,7 @@ const haversine = ([lng1, lat1], [lng2, lat2]) => {
 }
 
 // Stubs: no DOM, no browser. Globals are restored after every test.
-const saved = ['window', 'navigator', 'document', 'DeviceOrientationEvent'].map((k) => [k, Object.getOwnPropertyDescriptor(globalThis, k)])
+const saved = ['window', 'navigator', 'document', 'DeviceOrientationEvent', 'screen'].map((k) => [k, Object.getOwnPropertyDescriptor(globalThis, k)])
 afterEach(() => {
   for (const [k, d] of saved) { if (d) Object.defineProperty(globalThis, k, d); else delete globalThis[k] }
 })
@@ -20,7 +20,12 @@ const fakeMap = () => {
   const map = { added: [], layers: [], sources: {}, removed: [], handlers: {}, eased: [], flown: [], zoom: 12 }
   Object.assign(map, {
     addSource: (id, s) => { map.added.push(id); map.sources[id] = { ...s, setData: (d) => { map.sources[id].data = d } } },
-    addLayer: (l) => { map.added.push(l.id); map.layers.push(l) },
+    addLayer: (l, before) => {
+      map.added.push(l.id)
+      const i = before === undefined ? -1 : map.layers.findIndex((x) => x.id === before)
+      if (i < 0) map.layers.push(l); else map.layers.splice(i, 0, l)
+    },
+    getStyle: () => ({ layers: map.layers }),
     getSource: (id) => map.sources[id],
     getLayer: (id) => map.layers.find((l) => l.id === id),
     setLayoutProperty: (id, k, v) => { map.getLayer(id).layout = { ...map.getLayer(id).layout, [k]: v } },
@@ -179,4 +184,78 @@ test('stop() then start() during the prompt leaves a single live run', async () 
   const first = pm.start(); pm.stop(); const second = pm.start()
   grants.forEach((r) => r('granted'))
   assert.equal(await first, false); assert.equal(await second, true); assert.equal(g.watches, 1)
+})
+
+// --- review fixes: pending start, late denial, screen rotation, layer order ---
+test('heading adds the screen rotation', () => {
+  assert.equal(headingFromOrientation({ webkitCompassHeading: 10 }, 90), 100)
+  assert.equal(headingFromOrientation({ alpha: 90, absolute: true }, 90), 0)
+  assert.equal(headingFromOrientation({ webkitCompassHeading: 300 }, 270), 210)
+  assert.equal(headingFromOrientation({ webkitCompassHeading: 10 }, -90), 280) // legacy window.orientation
+  assert.equal(headingFromOrientation({ alpha: 90, absolute: false }, 90), null)
+})
+test('the compass heading is corrected for a rotated screen', async () => {
+  const win = fakeWindow(); const ml = fakeMaplibre()
+  setGlobal('window', win); setGlobal('document', { createElement: fakeEl }); setGlobal('navigator', { geolocation: geo() })
+  setGlobal('screen', { orientation: { angle: 90 } })
+  const pm = createPlayerMarker(ml, fakeMap())
+  await pm.start()
+  win.listeners.deviceorientation({ webkitCompassHeading: 10 })
+  assert.equal(pm.getPosition().heading, 100)
+  assert.equal(ml.made[0].rotation, 100)
+})
+test('stop() before the first fix resolves start() false', async () => {
+  const map = fakeMap(); let cleared = 0
+  setGlobal('window', fakeWindow()); setGlobal('document', { createElement: fakeEl })
+  setGlobal('navigator', { geolocation: { watchPosition: () => 3, clearWatch: () => { cleared++ } } }) // never answers
+  const pm = createPlayerMarker(fakeMaplibre(), map)
+  const started = pm.start()
+  await new Promise((r) => setImmediate(r)) // let run() reach watchPosition
+  pm.stop()
+  const result = await Promise.race([started, new Promise((r) => setTimeout(() => r('pending'), 50))])
+  assert.equal(result, false); assert.equal(cleared, 1)
+})
+test('a denial after the first fix stops and removes the marker', async () => {
+  const map = fakeMap(); const ml = fakeMaplibre(); const errors = []; let fail; const cleared = []
+  const win = fakeWindow()
+  setGlobal('window', win); setGlobal('document', { createElement: fakeEl })
+  setGlobal('navigator', { geolocation: { watchPosition: (ok, err) => { fail = err; ok(fix); return 9 }, clearWatch: (id) => cleared.push(id) } })
+  const pm = createPlayerMarker(ml, map, { onError: (r) => errors.push(r) })
+  assert.equal(await pm.start(), true)
+  fail({ code: 1 })
+  assert.deepEqual(errors, ['denied']); assert.deepEqual(cleared, [9]); assert.ok(ml.made[0].removed)
+  assert.equal(map.getLayer('blip-player-accuracy-fill'), undefined); assert.equal(map.getSource('blip-player-accuracy'), undefined)
+  assert.deepEqual(win.listeners, {}); assert.deepEqual(map.handlers, {}); assert.equal(pm.getPosition(), null)
+})
+test('a timeout after the first fix keeps the marker', async () => {
+  const ml = fakeMaplibre(); const errors = []; let fail
+  setGlobal('window', fakeWindow()); setGlobal('document', { createElement: fakeEl })
+  setGlobal('navigator', { geolocation: { watchPosition: (ok, err) => { fail = err; ok(fix); return 1 }, clearWatch() {} } })
+  const pm = createPlayerMarker(ml, fakeMap(), { onError: (r) => errors.push(r) })
+  await pm.start()
+  fail({ code: 3 })
+  assert.deepEqual(errors, ['unavailable']); assert.ok(!ml.made[0].removed); assert.ok(pm.getPosition())
+})
+test('the accuracy layer goes under the labels, also after setStyle', async () => {
+  const map = fakeMap()
+  map.layers.push({ id: 'water', type: 'fill' }, { id: 'road-label', type: 'symbol' })
+  setGlobal('window', fakeWindow()); setGlobal('document', { createElement: fakeEl }); setGlobal('navigator', { geolocation: geo() })
+  await createPlayerMarker(fakeMaplibre(), map).start()
+  assert.deepEqual(map.layers.map((l) => l.id), ['water', 'blip-player-accuracy-fill', 'road-label'])
+  // setStyle: the new style drops our source and layer, then style.load fires.
+  map.layers = [{ id: 'land', type: 'background' }, { id: 'place-label', type: 'symbol' }, { id: 'poi', type: 'symbol' }]
+  map.sources = {}
+  map.handlers['style.load']()
+  assert.deepEqual(map.layers.map((l) => l.id), ['land', 'blip-player-accuracy-fill', 'place-label', 'poi'])
+})
+test('the CSS fallbacks equal the player palette and no rule declares the properties', async () => {
+  const { readFileSync } = await import('node:fs')
+  const { player } = await import('../src/palettes.mjs')
+  const css = readFileSync(new URL('../src/player-marker.css', import.meta.url), 'utf8')
+  const want = { fill: player.fill, ink: player.ink, accent: player.accuracy }
+  const uses = [...css.matchAll(/var\(--blip-player-(\w+)(?:,\s*([^)]+))?\)/g)]
+  assert.ok(uses.length >= 8)
+  for (const [m, key, fallback] of uses) assert.equal(fallback?.trim(), want[key], m)
+  // Declaring them on .blip-player would shadow overrides set on :root or an ancestor.
+  assert.doesNotMatch(css, /--blip-player-\w+\s*:/)
 })

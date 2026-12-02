@@ -4,6 +4,7 @@
 //
 // start() must run inside a tap: iOS only grants compass access in a gesture.
 import { player } from './palettes.mjs'
+import { firstLabelLayerId } from './overlays.mjs'
 
 export const ACCURACY_SOURCE = 'blip-player-accuracy'
 export const ACCURACY_LAYER = 'blip-player-accuracy-fill'
@@ -12,11 +13,23 @@ const EARTH_R = 6371008.8
 
 const norm = (d) => ((d % 360) + 360) % 360
 
-/** Compass heading in degrees clockwise from north, or null when unknown. */
-export function headingFromOrientation(event) {
-  if (typeof event.webkitCompassHeading === 'number') return event.webkitCompassHeading
-  if (event.absolute === true && typeof event.alpha === 'number') return norm(360 - event.alpha)
+/**
+ * Compass heading of the top of the screen, in degrees clockwise from north, or
+ * null when unknown. The sensors report the device's top edge, so pass the
+ * screen rotation (screen.orientation.angle, or the legacy window.orientation)
+ * to correct for a landscape screen.
+ */
+export function headingFromOrientation(event, screenAngle = 0) {
+  if (typeof event.webkitCompassHeading === 'number') return norm(event.webkitCompassHeading + screenAngle)
+  if (event.absolute === true && typeof event.alpha === 'number') return norm(360 - event.alpha + screenAngle)
   return null
+}
+
+const screenAngle = () => {
+  const a = globalThis.screen?.orientation?.angle
+  if (typeof a === 'number') return a
+  const legacy = typeof window !== 'undefined' ? window.orientation : undefined
+  return typeof legacy === 'number' ? legacy : 0
 }
 
 /** Signed degrees to turn from `from` to `to`, in (-180, 180] (180 stays 180). */
@@ -51,6 +64,7 @@ export function createPlayerMarker(maplibregl, map, options = {}) {
   let following = follow, started = null, stopped = false, runs = 0
   let shown = null, target = null, raf = null // rotation animation state
   let heading = null, hasCompass = false
+  let settle = null // resolves the pending start() promise
   const listeners = []
 
   const fail = (reason) => { if (onError) onError(reason) }
@@ -98,7 +112,9 @@ export function createPlayerMarker(maplibregl, map, options = {}) {
       if (!map.getSource(ACCURACY_SOURCE)) map.addSource(ACCURACY_SOURCE, { type: 'geojson', data: accuracyData() })
       else map.getSource(ACCURACY_SOURCE).setData(accuracyData())
       if (!map.getLayer(ACCURACY_LAYER)) {
-        map.addLayer({ id: ACCURACY_LAYER, type: 'fill', source: ACCURACY_SOURCE, paint: { 'fill-color': player.accuracy, 'fill-opacity': 0.15 } })
+        // Under the labels, so street and place names stay readable.
+        map.addLayer({ id: ACCURACY_LAYER, type: 'fill', source: ACCURACY_SOURCE, paint: { 'fill-color': player.accuracy, 'fill-opacity': 0.15 } },
+          firstLabelLayerId(map.getStyle()))
       }
       map.setLayoutProperty(ACCURACY_LAYER, 'visibility', position.accuracy < HIDE_ACCURACY_BELOW_M ? 'none' : 'visible')
     } catch { /* style not loaded yet: style.load will retry */ }
@@ -116,7 +132,7 @@ export function createPlayerMarker(maplibregl, map, options = {}) {
     if (onUpdate) onUpdate({ ...position })
   }
   const onOrientation = (event) => {
-    const h = headingFromOrientation(event)
+    const h = headingFromOrientation(event, screenAngle())
     if (h === null) return
     hasCompass = true
     heading = h
@@ -143,12 +159,15 @@ export function createPlayerMarker(maplibregl, map, options = {}) {
     map.on('dragstart', onDragStart)
     map.on('style.load', syncAccuracy)
     return new Promise((resolve) => {
-      let first = true
+      settle = (ok) => { settle = null; resolve(ok) }
       watchId = navigator.geolocation.watchPosition(
-        (pos) => { onFix(pos); if (first) { first = false; resolve(true) } },
+        (pos) => { onFix(pos); if (settle) settle(true) },
         (err) => {
-          fail(err && err.code === 1 ? 'denied' : 'unavailable')
-          if (first) { first = false; stop(); resolve(false) }
+          const denied = err && err.code === 1
+          fail(denied ? 'denied' : 'unavailable')
+          // Before the first fix any error ends the run; after it only a denial
+          // does (a timeout is transient and the watch keeps trying).
+          if (settle || denied) stop() // stop() resolves a pending start() with false
         },
         { enableHighAccuracy: true, maximumAge: 1000, timeout: 20000 },
       )
@@ -170,6 +189,8 @@ export function createPlayerMarker(maplibregl, map, options = {}) {
       if (map.getLayer(ACCURACY_LAYER)) map.removeLayer(ACCURACY_LAYER)
       if (map.getSource(ACCURACY_SOURCE)) map.removeSource(ACCURACY_SOURCE)
     } catch { /* map already gone */ }
+    started = null; position = null
+    if (settle) settle(false)
   }
 
   return {
@@ -177,7 +198,7 @@ export function createPlayerMarker(maplibregl, map, options = {}) {
       if (!started || stopped) { stopped = false; shown = null; started = run(++runs) }
       return started
     },
-    stop() { stop(); started = null; position = null },
+    stop,
     recenter() {
       if (!position) return
       following = true
