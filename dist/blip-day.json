@@ -2469,6 +2469,14 @@
           16,
           1
         ],
+        "symbol-sort-key": [
+          "coalesce",
+          [
+            "get",
+            "rank"
+          ],
+          99
+        ],
         "icon-allow-overlap": false,
         "icon-padding": 10,
         "text-field": [

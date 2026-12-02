@@ -87,6 +87,8 @@ const placeLabel = (p, { id, classes, minzoom, maxzoom, size, spacing = 0, upper
   },
 })
 
+// Layer order matters: MapLibre places symbols from the top layer down, so
+// poi-transit is emitted last and claims collision space before general POIs.
 // Badge symbol layer on the poi source-layer. `key` is the subclass if set,
 // else the class, looked up in POI_ICON; unmapped features get no icon and are
 // dropped by the filter.
@@ -105,6 +107,7 @@ const poiLayer = (p, { id, filter, minzoom, nameZoom }) => ({
   layout: {
     'icon-image': poiIcon,
     'icon-size': ['step', ['zoom'], 0.75, 16, 1],
+    'symbol-sort-key': ['coalesce', ['get', 'rank'], 99],
     'icon-allow-overlap': false,
     'icon-padding': 10,
     'text-field': ['step', ['zoom'], '', nameZoom, NAME],
@@ -349,14 +352,6 @@ export function layers(p, { pois = 'transit', buildings3d = false } = {}) {
     placeLabel(p, { id: 'place-city', classes: ['city'], minzoom: 3, maxzoom: 13, size: [[3, 12], [8, 22], [12, 44]] }),
     placeLabel(p, { id: 'place-state', classes: ['state'], minzoom: 4, maxzoom: 8, size: [[4, 11], [8, 16]], spacing: 0.15, upper: true }),
     placeLabel(p, { id: 'place-country', classes: ['country'], minzoom: 1, maxzoom: 7, size: [[1, 12], [6, 26]], spacing: 0.1, upper: true }),
-    ...(pois === 'none' ? [] : [
-      poiLayer(p, {
-        id: 'poi-transit',
-        filter: ['all', hasName, isTransit, hasIcon],
-        minzoom: 13,
-        nameZoom: 13,
-      }),
-    ]),
     ...(pois === 'all' ? [
       poiLayer(p, {
         id: 'poi-general',
@@ -365,5 +360,13 @@ export function layers(p, { pois = 'transit', buildings3d = false } = {}) {
         nameZoom: 17,
       }),
     ] : []),
+    ...(pois === 'none' ? [] : [
+      poiLayer(p, {
+        id: 'poi-transit',
+        filter: ['all', hasName, isTransit, hasIcon],
+        minzoom: 13,
+        nameZoom: 13,
+      }),
+    ]),
   ]
 }

@@ -20,3 +20,11 @@ test('every icon POI_ICON names exists in the manifest', () => {
 test('all variants validate', () => {
   for (const pois of ['none', 'transit', 'all']) assert.deepEqual(validateStyleMin(createStyle({ pois })), [])
 })
+test('poi-transit is drawn above poi-general so stations are placed first', () => {
+  const ids = createStyle({ pois: 'all' }).layers.map((l) => l.id)
+  assert.ok(ids.indexOf('poi-transit') > ids.indexOf('poi-general'))
+})
+test('poi layers sort by rank', () => {
+  for (const l of createStyle({ pois: 'all' }).layers.filter((l) => l['source-layer'] === 'poi'))
+    assert.ok(l.layout['symbol-sort-key'], l.id)
+})
