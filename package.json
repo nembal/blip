@@ -76,6 +76,10 @@
       "types": "./src/details.d.ts",
       "default": "./src/details.mjs"
     },
+    "./sketch": {
+      "types": "./src/sketch.d.ts",
+      "default": "./src/sketch.mjs"
+    },
     "./dist/*": "./dist/*"
   }
 }

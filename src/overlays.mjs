@@ -5,7 +5,11 @@
 // Input features carry properties.kind ('area' | 'street'), properties.color
 // (a key of HIGHLIGHT_COLORS, default 'pink') and an optional properties.title.
 //
-//   map.addSource('hl', { type: 'geojson', data })
+// A feature whose feature-state has `hover` or `selected` set lights up (a
+// stronger tint, a wider edge and a soft glow); enableInteraction sets both.
+// feature-state needs feature ids: add the source with promoteId (or generateId).
+//
+//   map.addSource('hl', { type: 'geojson', data, promoteId: 'id' })
 //   for (const l of highlightLayers('hl')) map.addLayer(l, firstLabelLayerId(map.getStyle()))
 import { highlights, highlightText } from './palettes.mjs'
 
@@ -18,9 +22,16 @@ const colorMatch = () => [
 ]
 const isArea = ['==', ['get', 'kind'], 'area']
 const isStreet = ['==', ['get', 'kind'], 'street']
-// Street core width: 4px at z12 growing to 12px at z18.
-const coreWidth = ['interpolate', ['linear'], ['zoom'], 12, 4, 18, 12]
+// Hovered or selected (feature-state, set by enableInteraction).
+const ACTIVE = ['any', ['boolean', ['feature-state', 'hover'], false], ['boolean', ['feature-state', 'selected'], false]]
+const lit = (on, off) => ['case', ACTIVE, on, off]
+// Paint transitions, for when a host changes these values with setPaintProperty.
+// (MapLibre does not tween feature-state changes themselves: hover snaps on.)
+const EASE = { duration: 150, delay: 0 }
+// Street core width: 4px at z12 growing to 12px at z18, a little wider when lit.
+const coreWidth = ['interpolate', ['linear'], ['zoom'], 12, lit(5, 4), 18, lit(15, 12)]
 const glowWidth = ['interpolate', ['linear'], ['zoom'], 12, 12, 18, 36]
+const STYLES = ['clean', 'sketch']
 
 // A title must be a non-empty string: an empty one would place an invisible label.
 const hasTitle = ['!=', ['coalesce', ['get', 'title'], ''], '']
@@ -39,19 +50,34 @@ const label = (sourceId, layerId, kind, placement) => ({
   paint: { 'text-color': highlightText, 'text-halo-color': colorMatch(), 'text-halo-width': 2.5 },
 })
 
-export function highlightLayers(sourceId, { idPrefix = sourceId } = {}) {
+const round = { 'line-cap': 'round', 'line-join': 'round' }
+
+// style 'clean': a dashed edge (the original look). style 'sketch': a solid
+// inked edge traced twice, the second pass thinner, offset and translucent;
+// pair it with sketch() from blip-map-style/sketch for the wobbly geometry.
+export function highlightLayers(sourceId, { idPrefix = sourceId, style = 'clean' } = {}) {
+  if (!STYLES.includes(style)) throw new TypeError(`blip highlightLayers: style must be 'clean' or 'sketch', got ${String(style)}`)
   const id = (n) => `${idPrefix}-${n}`
+  const sketchy = style === 'sketch'
+  const line = (n, filter, paint, layout = round) => ({ id: id(n), type: 'line', source: sourceId, filter, layout, paint })
   return [
     { id: id('area-fill'), type: 'fill', source: sourceId, filter: isArea,
-      paint: { 'fill-color': colorMatch(), 'fill-opacity': 0.22 } },
-    { id: id('area-edge'), type: 'line', source: sourceId, filter: isArea,
-      paint: { 'line-color': colorMatch(), 'line-width': 3, 'line-dasharray': [2, 1.5] } },
-    { id: id('street-glow'), type: 'line', source: sourceId, filter: isStreet,
-      layout: { 'line-cap': 'round', 'line-join': 'round' },
-      paint: { 'line-color': colorMatch(), 'line-width': glowWidth, 'line-blur': 6, 'line-opacity': 0.35 } },
-    { id: id('street-core'), type: 'line', source: sourceId, filter: isStreet,
-      layout: { 'line-cap': 'round', 'line-join': 'round' },
-      paint: { 'line-color': colorMatch(), 'line-width': coreWidth } },
+      paint: { 'fill-color': colorMatch(), 'fill-opacity': lit(0.42, 0.22), 'fill-opacity-transition': EASE } },
+    // Invisible until the area is hovered or selected.
+    line('area-glow', isArea, { 'line-color': colorMatch(), 'line-width': 14, 'line-blur': 8,
+      'line-opacity': lit(0.55, 0), 'line-opacity-transition': EASE }),
+    sketchy
+      ? line('area-edge', isArea, { 'line-color': colorMatch(), 'line-width': lit(5, 3), 'line-width-transition': EASE })
+      : { id: id('area-edge'), type: 'line', source: sourceId, filter: isArea,
+          paint: { 'line-color': colorMatch(), 'line-width': lit(5, 3), 'line-width-transition': EASE, 'line-dasharray': [2, 1.5] } },
+    ...(sketchy ? [line('area-trace', isArea, { 'line-color': colorMatch(), 'line-width': 1.5, 'line-offset': 3, 'line-opacity': 0.6 })] : []),
+    line('street-glow', isStreet, { 'line-color': colorMatch(), 'line-width': glowWidth, 'line-blur': 6,
+      'line-opacity': lit(0.7, 0.35), 'line-opacity-transition': EASE }),
+    line('street-core', isStreet, { 'line-color': colorMatch(), 'line-width': coreWidth, 'line-width-transition': EASE }),
+    // The second pass on a street is a pale streak inside the core (one in the
+    // feature colour would vanish into it), like ink laid down twice.
+    ...(sketchy ? [line('street-trace', isStreet, { 'line-color': highlightText, 'line-width': ['interpolate', ['linear'], ['zoom'], 12, 1, 18, 3],
+      'line-offset': 1.5, 'line-opacity': 0.4 })] : []),
     // symbol-placement cannot be data-driven, so titles need two layers: 'label'
     // runs along streets, 'area-label' sits at the centre of areas.
     label(sourceId, id('label'), isStreet, 'line'),

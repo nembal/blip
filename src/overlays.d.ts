@@ -11,16 +11,34 @@ export interface HighlightProperties {
   /** Default 'pink'. */
   color?: HighlightColor
   title?: string
+  /** Shown as a paragraph in the card enableInteraction opens for the feature. */
+  note?: string
+  /** A Blip icon name (e.g. 'stupa') shown as the card's badge image. */
+  icon?: string
+  /** Feature id for feature-state (hover, selected): add the source with promoteId: 'id'. */
+  id?: string | number
 }
+
+/** 'clean': a dashed area edge. 'sketch': a solid inked edge traced twice, and a traced street core; pair it with sketch(). */
+export type HighlightStyle = 'clean' | 'sketch'
 
 export interface HighlightLayersOptions {
   /** Layer id prefix. Defaults to the source id. */
   idPrefix?: string
+  /** Default 'clean'. An unknown value throws. */
+  style?: HighlightStyle
 }
 
 /**
- * Six layers: `<idPrefix>-area-fill`, `-area-edge`, `-street-glow`,
- * `-street-core`, `-label` and `-area-label`.
+ * Seven layers: `<idPrefix>-area-fill`, `-area-glow`, `-area-edge`,
+ * `-street-glow`, `-street-core`, `-label` and `-area-label`. Style 'sketch'
+ * adds `-area-trace` after `-area-edge` and `-street-trace` after
+ * `-street-core` (nine layers).
+ *
+ * A feature whose feature-state has `hover` or `selected` true lights up:
+ * stronger tint, wider edge, a glow (`-area-glow`), a brighter street glow and
+ * a wider core. feature-state needs ids: add the source with `promoteId: 'id'`
+ * or `generateId: true`.
  */
 export declare function highlightLayers(sourceId: string, options?: HighlightLayersOptions): LayerSpecification[]
 
