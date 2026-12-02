@@ -2,7 +2,7 @@
 
 [![Tests](https://github.com/nembal/blip/actions/workflows/test.yml/badge.svg)](https://github.com/nembal/blip/actions/workflows/test.yml)
 
-**An open-world game-map look for [MapLibre](https://maplibre.org).** Flat saturated water, pale roads, blocky buildings, big outlined labels and pastel badge icons, in a day and a night palette. Blip is a map style plus a few small helpers: it works with free [OpenFreeMap](https://openfreemap.org) tiles out of the box, needs no API key and no build step, and is MIT licensed.
+**An open-world game-map look for [MapLibre](https://maplibre.org).** Flat saturated water, pale roads, blocky buildings, big outlined labels and pastel badge icons, in a day and a night palette. Blip is a map style plus a few small helpers (highlights, a live player marker, tappable badges with dropped pins): it works with free [OpenFreeMap](https://openfreemap.org) tiles out of the box, needs no API key and no build step, and is MIT licensed.
 
 **[Live demo](https://nembal.github.io/blip/)** · [Icon gallery](https://nembal.github.io/blip/demo/?gallery=1) · [Day style JSON](https://nembal.github.io/blip/dist/blip-day.json) · [Night style JSON](https://nembal.github.io/blip/dist/blip-night.json)
 
@@ -47,7 +47,7 @@ That is all: the style brings its own tiles (OpenFreeMap), fonts and icon sprite
 Blip is not on npm yet. Install it from GitHub, pinned to a tag:
 
 ```sh
-npm install github:nembal/blip#v0.2.0 maplibre-gl
+npm install github:nembal/blip#v0.3.0 maplibre-gl
 ```
 
 ```js
@@ -55,7 +55,7 @@ import { createStyle } from 'blip-map-style'
 const map = new maplibregl.Map({ container: 'map', style: createStyle({ palette: 'night', pois: 'all' }) })
 ```
 
-The package exports `createStyle`, `palettes` and `PALETTE_KEYS` from the root, plus `blip-map-style/overlays`, `blip-map-style/player-marker`, `blip-map-style/player-marker.css` and every built file under `blip-map-style/dist/*`. MapLibre GL JS (5 or newer) is a peer dependency; Blip never imports it at runtime. TypeScript declarations ship beside each module (`src/*.d.ts`, wired through the `types` export conditions); `createStyle()` returns maplibre-gl's `StyleSpecification`, so it passes to `new Map({ style })` and `setStyle()` without a cast.
+The package exports `createStyle`, `palettes` and `PALETTE_KEYS` from the root, plus `blip-map-style/overlays`, `blip-map-style/player-marker`, `blip-map-style/player-marker.css`, `blip-map-style/interact`, `blip-map-style/interact.css` and every built file under `blip-map-style/dist/*`. MapLibre GL JS (5 or newer) is a peer dependency; Blip never imports it at runtime. TypeScript declarations ship beside each module (`src/*.d.ts`, wired through the `types` export conditions); `createStyle()` returns maplibre-gl's `StyleSpecification`, so it passes to `new Map({ style })` and `setStyle()` without a cast.
 
 ## `createStyle(options)`
 
@@ -168,11 +168,44 @@ locateButton.addEventListener('click', async () => {
 - `stop()` removes the marker and its listeners (a later `'denied'` error does the same), `recenter()` turns `follow` back on, `getPosition()` returns the last `{ lng, lat, accuracy, heading }` or `null`.
 - Restyle it with CSS custom properties, set on `:root`, the map container or any other ancestor: `--blip-player-fill`, `--blip-player-ink`, `--blip-player-accent`. The `.blip-locate` class gives you the round locate button used in the demo.
 
+## Tap and pins
+
+Makes the map feel alive: a pointer over badges, a game-style card when a badge is tapped (name, category, "Open in Google Maps"), and pins dropped with a right-click or, on touch, a long-press. Optional, and nothing changes until you call it.
+
+```js
+import * as maplibregl from 'maplibre-gl'
+import { enableInteraction } from 'blip-map-style/interact'
+import 'blip-map-style/interact.css' // or a <link> to src/interact.css
+
+const ui = enableInteraction(maplibregl, map, {
+  onSelect: ({ name, category, lng, lat }) => {},
+  onPin: (pin) => console.log(pin.lng, pin.lat), // pin.remove() takes it away
+})
+ui.dropPin({ lng: 100.5347, lat: 13.7455 }) // returns { lng, lat, remove() }
+ui.clearPins(); ui.close(); ui.destroy()
+```
+
+| Option | Type | Default | What it does |
+|--------|------|---------|--------------|
+| `layers` | string[] | `['poi-transit', 'poi-general']` | Layer ids that get a pointer and a card. Missing layers are fine (e.g. `pois: 'none'`): they never fire. Add highlight layers such as `'hl-street-core'` and `'hl-area-fill'` to make highlights tappable; their cards show the feature's `title`. The first listed layer wins when one tap hits two. |
+| `pins` | boolean | `true` | Right-click (desktop) and long-press (touch) drop a pin. Tap a pin for its card: coordinates, "Open in Google Maps" and "Remove pin". Pins live in memory only. |
+| `linkFor` | `({ name?, lng, lat }) => string` | Google Maps (below) | Builds the card's link; `name` is absent for pins. |
+| `onSelect` | `(info) => void` | none | Called when a card opens, with `{ name, category, icon, lng, lat, layer, properties }`. |
+| `onPin` | `(pin) => void` | none | Called with each new pin, `{ lng, lat, remove() }`. |
+| `iconBase` | string (URL) | the style's `metadata['blip:base']` + `icons/` | Where the card's badge SVG comes from. `createStyle` records its resolved `base`, so this works without setup; for a style without it the card has no badge image. |
+
+- **Link format.** With a name: `https://www.google.com/maps/search/<name>/@<lat>,<lng>,17z` (the name URI-encoded, so `&`, spaces and Thai are safe); without one: `https://www.google.com/maps/search/?api=1&query=<lat>,<lng>`. Coordinates are rounded to 6 decimals. Links open in a new tab with `rel="noopener"`.
+- **Names** come from `name:en`, then `name:latin`, then `title`; a feature with none of them opens no card. The category is the POI subclass or class (`subway` → "Subway", `place_of_worship` → "Place of worship").
+- **Security.** Names come from OpenStreetMap, so they are untrusted. Every card is built with DOM calls and `textContent`, never HTML strings (MapLibre's `Popup.setHTML` does not sanitize).
+- **Long-press needs maplibre-gl 6.11 or newer**, which fires `contextmenu` for a touch long-press; on older versions only right-click drops pins.
+- Escape closes the card, and only one card is open at a time. The handlers belong to the map, not the style, so they keep working after `setStyle`. `destroy()` removes every handler, the card and the pins, and restores the cursor.
+- Restyle with CSS custom properties on `:root` or any ancestor: `--blip-card-bg`, `--blip-card-title`, `--blip-card-text`, `--blip-card-ink`, `--blip-card-accent`, `--blip-card-button`, `--blip-card-pin`, `--blip-card-font`. Buttons are at least 44 px tall, and the open animation is off under `prefers-reduced-motion`.
+
 ## Self-hosting
 
 The hosted URLs follow the `main` branch. For a fixed version, or to serve everything yourself:
 
-- **Pin a version** with a CDN copy of a tag: `createStyle({ base: 'https://cdn.jsdelivr.net/gh/nembal/blip@v0.2.0/dist/' })`.
+- **Pin a version** with a CDN copy of a tag: `createStyle({ base: 'https://cdn.jsdelivr.net/gh/nembal/blip@v0.3.0/dist/' })`.
 - **Serve it yourself:** copy `dist/` (at least `fonts/` and `sprites/`) to your server and pass its URL as `base`, e.g. `createStyle({ base: 'https://example.com/maps/blip/' })`. In the browser a path such as `createStyle({ base: '/maps/blip/' })` also works: Blip resolves it against the page, because MapLibre rejects relative sprite URLs. When the style is built on the server (SSR), pass the absolute URL. `dist/` holds the two styles, `fonts/` (glyph PBFs plus the Nunito licence `OFL.txt`), `sprites/` and `icons/` (with `LICENSE.txt`, the Phosphor MIT notice). Copy the licence files along with the glyphs and icons.
 - **Use a static style file:** take `dist/blip-day.json` and change its `glyphs` and `sprite` URLs to your copy.
 - **Other tiles:** pass `tiles` with any TileJSON URL in the OpenMapTiles schema (MapTiler, your own Planetiler build, ...). Blip then drops its OpenFreeMap credit and MapLibre shows the attribution from your provider's TileJSON; if the TileJSON has none, or you need different wording, pass it as `attribution`. Keep the attribution your provider requires.

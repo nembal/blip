@@ -4,10 +4,11 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Blip — game-map style kit for MapLibre</title>
-<meta name="description" content="Blip: an open-world game-map look for MapLibre. Day and night styles, badge icons, highlights and a live player marker.">
+<meta name="description" content="Blip: an open-world game-map look for MapLibre. Day and night styles, badge icons, highlights, tappable badges with pins, and a live player marker.">
 <!-- MapLibre is pinned on a CDN so this page runs on GitHub Pages without node_modules. -->
 <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@6.20.0/dist/maplibre-gl.css">
 <link rel="stylesheet" href="../src/player-marker.css">
+<link rel="stylesheet" href="../src/interact.css">
 <style>
   :root { --panel: #2a1830; --panel-2: #6d3f73; --ink: #ffffff; --soft: #e7d6ea; }
   * { box-sizing: border-box; }
@@ -28,7 +29,15 @@
   .locate { position: absolute; right: 16px; bottom: 92px; }
   /* The attribution wraps to two lines on phones: keep the controls above it. */
   @media (max-width: 600px) { .bar { bottom: 56px; } .locate { bottom: 120px; } }
-  body.no-ui .panel, body.no-ui .bar, body.no-ui .locate, body.no-ui .maplibregl-ctrl-top-right { display: none; }
+  .hint { position: absolute; left: 12px; bottom: 28px; display: flex; align-items: center; gap: 4px;
+          max-width: calc(100% - 200px); padding: 4px 4px 4px 14px; border-radius: 999px;
+          background: var(--panel); color: var(--soft); font-size: 13px; font-weight: 600; }
+  .hint button { flex: none; width: 32px; height: 32px; border: 0; border-radius: 50%; padding: 0;
+                 background: transparent; color: var(--soft); font-size: 18px; line-height: 1; cursor: pointer; }
+  .hint button:hover { background: var(--panel-2); color: #fff; }
+  .hint[hidden] { display: none; }
+  @media (max-width: 600px) { .hint { bottom: 56px; border-radius: 16px; } }
+  body.no-ui .panel, body.no-ui .bar, body.no-ui .locate, body.no-ui .hint, body.no-ui .maplibregl-ctrl-top-right { display: none; }
   dialog { width: min(760px, calc(100% - 32px)); max-height: calc(100% - 48px); border: 0; border-radius: 18px;
            padding: 0; background: var(--panel); color: var(--ink); }
   dialog::backdrop { background: rgba(20, 12, 24, 0.55); }
@@ -75,6 +84,11 @@
   <button data-style="night" aria-pressed="false">Night</button>
 </div>
 
+<div class="hint" id="hint" role="note">
+  <span>Tap a badge · long-press or right-click to drop a pin</span>
+  <button id="hint-close" aria-label="Dismiss hint" title="Dismiss">×</button>
+</div>
+
 <dialog id="icons" aria-labelledby="icons-title">
   <header><h2 id="icons-title">Blip badges</h2><button id="icons-close">Close</button></header>
   <div class="gallery" id="gallery"><p>Loading…</p></div>
@@ -84,6 +98,7 @@
   import * as maplibregl from 'https://unpkg.com/maplibre-gl@6.20.0/dist/maplibre-gl.mjs'
   import { createStyle } from '../src/index.mjs'
   import { createPlayerMarker } from '../src/player-marker.mjs'
+  import { enableInteraction } from '../src/interact.mjs'
   import { highlightLayers, firstLabelLayerId } from '../src/overlays.mjs'
   import { FAMILIES } from '../icons/families.mjs'
 
@@ -157,6 +172,20 @@
     })
   }
 
+  // Tap and pins. Layer-scoped handlers are kept by the map, not the style, so
+  // they keep working after setStyle (Day/Night, POIs, 3D) without re-enabling.
+  // Badges come first: when a badge sits on a highlight, the badge card wins.
+  const ui = enableInteraction(maplibregl, map, {
+    layers: ['poi-transit', 'poi-general', ...(q.get('highlights') === '1' ? ['hl-street-core', 'hl-area-fill'] : [])],
+  })
+  const hint = document.getElementById('hint')
+  const HINT_KEY = 'blip-demo-hint-dismissed'
+  try { if (localStorage.getItem(HINT_KEY)) hint.hidden = true } catch { /* storage blocked: keep the hint */ }
+  document.getElementById('hint-close').addEventListener('click', () => {
+    hint.hidden = true
+    try { localStorage.setItem(HINT_KEY, '1') } catch { /* fine: it only stays hidden for this visit */ }
+  })
+
   // Icon gallery, read from the built index so it always matches the sprite.
   const dialog = document.getElementById('icons')
   const gallery = document.getElementById('gallery')
@@ -213,6 +242,7 @@
   })
   window.map = map
   window.player = player
+  window.ui = ui
 </script>
 </body>
 </html>
