@@ -1,7 +1,7 @@
 // Tap and pins: on a mouse, hovering a badge shows its name and a pointer; a
 // click or tap opens a game-style card for the badge (or any feature in the
-// given layers); a right-click or, on touch, a long-press drops a pin. Pass in the maplibregl namespace so
-// this file has no dependency on it.
+// given layers); a right-click or, on touch, a long-press drops a pin. Pass in
+// the maplibregl namespace so this file has no dependency on it.
 //
 // Card text comes from OpenStreetMap, so it is untrusted: every card is built
 // with DOM calls and textContent, never with HTML strings.
@@ -11,14 +11,13 @@
 // them and `selected` while their card is open, which highlightLayers draws
 // as a glow.
 import { poiIconFor } from './poi-icons.mjs'
+import { round6, wrapLng } from './geo.mjs'
 import { lookupPlaceDetails, detailsSettings, safeHttpUrl, safePhotoUrl, telHref } from './details.mjs'
 
 export { poiIconFor }
 
 export const DEFAULT_LAYERS = Object.freeze(['poi-transit', 'poi-general'])
 
-const round6 = (n) => Number(n.toFixed(6))
-const wrapLng = (lng) => (lng >= -180 && lng < 180 ? lng : ((((lng + 180) % 360) + 360) % 360) - 180)
 const EDITABLE = 'input, textarea, select, [contenteditable=""], [contenteditable="true"]'
 // Overlays of ours: a press on them is not a press on the map.
 const OVERLAY = '.blip-pin, .maplibregl-popup'

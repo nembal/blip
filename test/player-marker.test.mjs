@@ -227,6 +227,17 @@ test('a denial after the first fix stops and removes the marker', async () => {
   assert.equal(map.getLayer('blip-player-accuracy-fill'), undefined); assert.equal(map.getSource('blip-player-accuracy'), undefined)
   assert.deepEqual(win.listeners, {}); assert.deepEqual(map.handlers, {}); assert.equal(pm.getPosition(), null)
 })
+test('start() after stop() does not keep the old compass heading', async () => {
+  const win = fakeWindow(); const ml = fakeMaplibre()
+  setGlobal('window', win); setGlobal('document', { createElement: fakeEl }); setGlobal('navigator', { geolocation: geo() })
+  const pm = createPlayerMarker(ml, fakeMap())
+  await pm.start()
+  win.listeners.deviceorientation({ webkitCompassHeading: 40 })
+  assert.equal(pm.getPosition().heading, 40)
+  pm.stop()
+  await pm.start()
+  assert.equal(pm.getPosition().heading, null)
+})
 test('a timeout after the first fix keeps the marker', async () => {
   const ml = fakeMaplibre(); const errors = []; let fail
   setGlobal('window', fakeWindow()); setGlobal('document', { createElement: fakeEl })

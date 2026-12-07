@@ -190,6 +190,7 @@ export function createPlayerMarker(maplibregl, map, options = {}) {
       if (map.getSource(ACCURACY_SOURCE)) map.removeSource(ACCURACY_SOURCE)
     } catch { /* map already gone */ }
     started = null; position = null
+    heading = null; hasCompass = false // a later start() begins without the old heading
     if (settle) settle(false)
   }
 

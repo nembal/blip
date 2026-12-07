@@ -58,18 +58,30 @@ That is all: the style brings its own tiles (OpenFreeMap), fonts and icon sprite
 
 ### As a package
 
-Blip is not on npm yet. Install it from GitHub, pinned to a tag:
+Use the package for `createStyle` (palettes, POI modes, 3D buildings, other tiles) and the helpers below. Blip is not on npm yet, and an npm release is coming. Until then, install it from GitHub, pinned to a tag:
 
 ```sh
-npm install github:nembal/blip#v6.0.0 maplibre-gl
+npm install github:nembal/blip#v6.0.1 maplibre-gl
 ```
 
 ```js
+import * as maplibregl from 'maplibre-gl'
 import { createStyle } from 'blip-map-style'
 const map = new maplibregl.Map({ container: 'map', style: createStyle({ palette: 'night', pois: 'all' }) })
 ```
 
-The package exports `createStyle`, `palettes` and `PALETTE_KEYS` from the root, plus `blip-map-style/overlays`, `blip-map-style/player-marker`, `blip-map-style/player-marker.css`, `blip-map-style/interact`, `blip-map-style/interact.css`, `blip-map-style/details`, `blip-map-style/sketch` and every built file under `blip-map-style/dist/*`. MapLibre GL JS (5 or newer) is a peer dependency; Blip never imports it at runtime. TypeScript declarations ship beside each module (`src/*.d.ts`, wired through the `types` export conditions); `createStyle()` returns maplibre-gl's `StyleSpecification`, so it passes to `new Map({ style })` and `setStyle()` without a cast.
+The root exports `createStyle`, `palettes`, `PALETTE_KEYS` and `OPTIONAL_PALETTE_KEYS`. The helpers are separate entry points:
+
+| Import | For |
+|--------|-----|
+| `blip-map-style/overlays` | [Highlights](#highlights) |
+| `blip-map-style/sketch` | [Hand-drawn outlines](#hand-drawn-outlines) |
+| `blip-map-style/player-marker` and `.css` | [Player marker](#player-marker) |
+| `blip-map-style/interact` and `.css` | [Tap and pins](#tap-and-pins) |
+| `blip-map-style/details` | [Card details](#card-details) |
+| `blip-map-style/dist/*` | the built styles, sprites, fonts and icons |
+
+MapLibre GL JS 5 or newer is an optional peer dependency; Blip never imports it at runtime. TypeScript declarations ship with every module. `createStyle()` returns a MapLibre `StyleSpecification`, so it goes straight into `new Map({ style })` and `setStyle()`.
 
 ## `createStyle(options)`
 
@@ -128,23 +140,11 @@ Use them three ways:
 - **As files.** Each badge is a standalone SVG: `https://nembal.github.io/blip/dist/icons/coffee.svg`, handy for DOM markers and legends. `dist/icons/index.json` lists every `{ name, family }`.
 - **As a sprite.** `dist/sprites/blip.png` / `blip.json` and the `@2x` pair, if you build your own style.
 
-**Add an icon:** add a line to [`icons/manifest.json`](icons/manifest.json), naming a family and a [Phosphor](https://phosphoricons.com) glyph (its base name; Blip uses the fill weight), then run `npm run build` and commit `dist/`:
-
-```json
-"ramen": { "family": "food", "glyph": "bowl-steam" }
-```
-
-**A glyph Phosphor does not have** (the `stupa` is one): draw it as an SVG in [`icons/glyphs/`](icons/glyphs/) and point the entry at it with `"svg"` instead of `"glyph"`. Draw it on Phosphor's 256 × 256 grid (`viewBox="0 0 256 256"`), as solid filled shapes in `currentColor` with no strokes, styles, scripts or links, at the weight of Phosphor's fill set, so the badge treats it like any other glyph. A test checks each one. Custom glyphs are Blip's own work, under its MIT licence.
-
-```json
-"stupa": { "family": "sight", "svg": "glyphs/stupa.svg" }
-```
-
-A new family needs one more line in [`icons/families.mjs`](icons/families.mjs) with its fill colour. To show a new POI class on the map, map the OpenMapTiles class to the icon name in [`src/poi-icons.mjs`](src/poi-icons.mjs).
+To add one, see [Adding an icon](#adding-an-icon).
 
 ## Highlights
 
-Glowing streets and tinted areas from your own GeoJSON. Inserted before `firstLabelLayerId`, as below, they are drawn under every symbol layer: the map labels and the POI badges.
+Glowing streets and tinted areas from your own GeoJSON. Added before `firstLabelLayerId`, as below, they sit under every label and badge.
 
 ```js
 import { highlightLayers, firstLabelLayerId, HIGHLIGHT_COLORS } from 'blip-map-style/overlays'
@@ -167,11 +167,9 @@ Each feature's `properties`:
 | `note` | optional text for the card [`enableInteraction`](#tap-and-pins) opens, shown as a paragraph |
 | `icon` | optional Blip icon name for the card's badge, e.g. `'stupa'` on a temple (lowercase letters, digits and `-` only) |
 
-`highlightLayers(sourceId, { idPrefix, style, traceSource })` returns seven layers with ids `<idPrefix>-area-fill`, `-area-glow`, `-area-edge`, `-street-glow`, `-street-core`, `-label` and `-area-label` (`idPrefix` defaults to the source id). `style` is `'clean'` (the default: a dashed area edge) or `'sketch'` (see [Hand-drawn outlines](#hand-drawn-outlines), two more layers). Area titles are drawn in the feature's colour on a dark ink halo, so they read on their own tint, day and night; street titles stay white on a colour halo. Add them on `style.load` so they come back after `setStyle`. [`demo/sample-highlights.geojson`](demo/sample-highlights.geojson) is a small example (`demo/?highlights=1`).
+`highlightLayers(sourceId, { idPrefix, style, traceSource })` returns seven layers with ids `<idPrefix>-area-fill`, `-area-glow`, `-area-edge`, `-street-glow`, `-street-core`, `-label` and `-area-label` (`idPrefix` defaults to the source id). `style` is `'clean'` (the default: a dashed area edge) or `'sketch'` (see [Hand-drawn outlines](#hand-drawn-outlines), two more layers). Area titles are drawn in the feature's colour on a dark ink halo, so they read on their own tint, day and night; street titles stay white on a colour halo. Add them on `style.load` so they come back after `setStyle`. [`demo/sample-highlights.geojson`](demo/sample-highlights.geojson) is a small example, shown by `demo/?highlights=1`.
 
-**Hover and selected glow.** A highlight lights up while its feature-state has `hover` or `selected` set: the area tint goes from 0.22 to 0.42, its edge from 3 to 5 px, and a soft glow in the feature's colour appears around it (the `-area-glow` layer, under the edge, invisible otherwise); a street's glow doubles in strength and its core widens a little. [`enableInteraction`](#tap-and-pins) sets both states for you when the highlight layers are in its `layers` (hover under the mouse, selected while the feature's card is open), or set them yourself with `map.setFeatureState`. feature-state needs feature ids: add the source with `promoteId: 'id'` (features carry `properties.id`, any string or number) or `generateId: true`. Any highlight with an id glows under the mouse, even one without a `title` (it just gets no tag or card). Without ids nothing breaks; there is just no glow. The state keys `hover` and `selected` on those sources belong to Blip: `enableInteraction` sets and clears them, so do not use them for anything else there. MapLibre does not animate feature-state changes, so the glow switches on at once.
-
-**Upgrading from 0.4.** `-area-glow` is a new layer at index 1 of the list (between `-area-fill` and `-area-edge`): code that picks highlight layers by position needs updating. Area titles changed from white on a colour halo to colour on a dark halo. Buddhist places of worship (`pois: 'all'`) now draw the new `stupa` badge instead of `temple`.
+**Hover and selected glow.** A highlight lights up while its feature-state has `hover` or `selected` set. An area's tint goes from 0.22 to 0.42 opacity, its edge from 3 to 5 px, and a soft glow appears around it (the `-area-glow` layer, invisible otherwise). A street's glow doubles in strength and its core widens a little. [`enableInteraction`](#tap-and-pins) sets both states for you when the highlight layers are in its `layers`: hover under the mouse, selected while the card is open. You can also call `map.setFeatureState` yourself. Either way the source needs feature ids: `promoteId: 'id'` (features carry `properties.id`) or `generateId: true`. Without ids nothing breaks, there is just no glow. The state keys `hover` and `selected` belong to Blip on these sources. MapLibre does not animate feature-state, so the glow switches on at once.
 
 ### Hand-drawn outlines
 
@@ -227,7 +225,7 @@ locateButton.addEventListener('click', async () => {
 - Geolocation needs HTTPS (or `localhost`); on plain HTTP `start()` resolves `false` with `'insecure'`.
 - `stop()` removes the marker and its listeners (a later `'denied'` error does the same), `recenter()` turns `follow` back on, `getPosition()` returns the last `{ lng, lat, accuracy, heading }` or `null`.
 - Restyle it with CSS custom properties, set on `:root`, the map container or any other ancestor: `--blip-player-fill`, `--blip-player-ink`, `--blip-player-accent`.
-- **A locate button.** `.blip-locate` is a round 48 px icon button. Add `.blip-locate--pill` for a pill with an icon and a text label, at least 44 px tall, which says what it does (the demo uses it):
+- **A locate button.** `.blip-locate` is a round 48 px icon button. Add `.blip-locate--pill` for a pill with an icon and a text label, at least 48 px tall, which says what it does (the demo uses it):
 
   ```html
   <button class="blip-locate blip-locate--pill"><svg>…</svg><span>Locate me</span></button>
@@ -302,16 +300,16 @@ enableInteraction(maplibregl, map, { details: async ({ name, lng, lat }, signal)
 
 - **Privacy.** With `details` on, tapping a badge sends its name and coordinates to the Overpass API and to Wikipedia (and the photo loads from Wikimedia). Nothing is sent until a badge is tapped, and nothing at all with `details: false`, the default.
 - **Attribution.** The card ends with a credit line for each source it shows: "Summary: Wikipedia (CC BY-SA)" linking to the article; "Photo: Wikimedia Commons" linking to the image's Commons file page, where its own licence and author are stated (Wikipedia's CC BY-SA covers the text only; a wiki's local image says "Photo: Wikipedia" and links the article); and "Details: © OpenStreetMap contributors" linking to the [OSM copyright page](https://www.openstreetmap.org/copyright). Keep them. A custom `details` function shows only the `credits: [{ label, href }]` it returns.
-- **Safety.** All of it is third-party text: it is set with `textContent`. Links are kept only when they parse as `http:` or `https:` (a website without a scheme gets `https://`; `javascript:`, `data:` and the rest are dropped); photos only from `https:` hosts under `wikimedia.org`; the `tel:` link keeps only `+` and digits. The same checks apply to what a custom function returns.
-- **Robustness.** Closing the card, or opening another, aborts its requests and nothing is written into a closed card (not even by a custom function that ignores the signal). Errors, timeouts and malformed answers show as "nothing found" (one `console.debug` line at most). Results, including "nothing found", are cached per place for the life of the interaction; a lookup where anything failed or timed out is not cached and is retried the next time the card opens.
-- **Overpass backoff.** The public Overpass API is often overloaded. After an Overpass failure (network error, timeout, HTTP 429 or 5xx, or a runtime-error `remark`), cards skip OpenStreetMap for 60 s, doubling with each further failure up to 15 minutes; a success resets it. Wikipedia is still asked meanwhile.
+- **Safety.** All of it is third-party text, set with `textContent`. Links are kept only when they parse as `http:` or `https:` (a website without a scheme gets `https://`). Photos are kept only from `https:` hosts under `wikimedia.org`. The `tel:` link keeps only `+` and digits. The same checks apply to what a custom function returns.
+- **Failures.** Closing the card, or opening another, aborts its requests, and nothing is written into a closed card. Errors, timeouts and malformed answers show as "nothing found". Results are cached per place; a lookup where anything failed or timed out is not cached and is retried the next time.
+- **Overpass backoff.** The public Overpass API is often overloaded. After a failure (network error, timeout, HTTP 429 or 5xx, or a runtime-error `remark`), cards skip OpenStreetMap for 60 s, doubling with each further failure up to 15 minutes. A success resets it. Wikipedia is still asked meanwhile.
 - **`fetchPlaceDetails(info, options, signal)`** from `blip-map-style/details` is the built-in fetcher on its own: it resolves `{ photo?, summary?, openingHours?, website?, cuisine?, phone? }` or `null`, and never rejects for network trouble. The module also exports its helpers (`namesMatch`, `safeHttpUrl`, `safePhotoUrl`, `telHref`, `trimSummary`).
 
 ## Self-hosting
 
 The hosted URLs follow the `main` branch. For a fixed version, or to serve everything yourself:
 
-- **Pin a version** with a CDN copy of a tag: `createStyle({ base: 'https://cdn.jsdelivr.net/gh/nembal/blip@v6.0.0/dist/' })`.
+- **Pin a version** with a CDN copy of a tag: `createStyle({ base: 'https://cdn.jsdelivr.net/gh/nembal/blip@v6.0.1/dist/' })`.
 - **Serve it yourself:** copy `dist/` (at least `fonts/` and `sprites/`) to your server and pass its URL as `base`, e.g. `createStyle({ base: 'https://example.com/maps/blip/' })`. In the browser a path such as `createStyle({ base: '/maps/blip/' })` also works: Blip resolves it against the page, because MapLibre rejects relative sprite URLs. When the style is built on the server (SSR), pass the absolute URL. `dist/` holds the two styles, `fonts/` (glyph PBFs plus the Nunito licence `OFL.txt`), `sprites/` and `icons/` (with `LICENSE.txt`, the Phosphor MIT notice). Copy the licence files along with the glyphs and icons.
 - **Use a static style file:** take `dist/blip-day.json` and change its `glyphs` and `sprite` URLs to your copy.
 - **Other tiles:** pass `tiles` with any TileJSON URL in the OpenMapTiles schema (MapTiler, your own Planetiler build, ...). Blip then drops its OpenFreeMap credit and MapLibre shows the attribution from your provider's TileJSON; if the TileJSON has none, or you need different wording, pass it as `attribution`. Keep the attribution your provider requires.
@@ -327,35 +325,50 @@ The hosted URLs follow the `main` branch. For a fixed version, or to serve every
 
 ## Versions
 
-**6.0.0** is Blip's sixth release, after 0.1 to 0.5, and the first one called stable. The API is the same as 0.5.0, so upgrading is just the version bump. From here on, a breaking change bumps the major number. Tags and notes are on the [releases page](https://github.com/nembal/blip/releases).
+**6.0.0** is Blip's sixth release, after 0.1 to 0.5, and the first one called stable. The API is the same as 0.5.0, so upgrading is just the version bump. From here on, a breaking change bumps the major number.
+
+**6.0.1** fixes two bugs: a player marker restarted after `stop()` no longer keeps the old compass heading, and `createStyle` throws a clear error when `tiles` is not a string. It also tidies the docs and the package metadata. Tags and notes are on the [releases page](https://github.com/nembal/blip/releases).
 
 ## Contributing
 
 ```sh
-npm install
+npm ci
 npm test              # node --test --test-concurrency=1 "test/*.test.mjs"
 npm run build         # dist/blip-*.json, dist/icons/*, dist/sprites/*
 npm run validate      # checks both styles against the MapLibre style spec
 npm run demo          # serves the repo on http://localhost:4173 -> open /demo/
-node scripts/shots.mjs  # 40-frame screenshot matrix (needs agent-browser) -> shots/index.html
+npm run shots         # 40-frame screenshot matrix (needs agent-browser and the demo server) -> shots/index.html
 ```
 
-- `dist/` is committed so the package works from Git and from GitHub Pages without a build. After changing `src/`, `icons/` or the palettes, run `npm run build` and commit `dist/`; a test fails if the committed `dist/` differs from a fresh build (`sharp` is pinned to an exact version so the sprite PNGs rebuild byte-identically).
+- `dist/` is committed so the package works from Git and from GitHub Pages without a build. After changing `src/`, `icons/` or the palettes, run `npm run build` and commit `dist/`. A test fails if the committed `dist/` differs from a fresh build (`sharp` is pinned so the sprite PNGs rebuild byte-identically).
 - Every colour lives in [`src/palettes.mjs`](src/palettes.mjs) or [`icons/families.mjs`](icons/families.mjs); keep hex values out of the layer code.
 - **Rebuilding the glyphs** is only needed when the font changes, and is not part of `npm run build`. Install the tool with `cargo install build_pbf_glyphs`, put the TTFs in `fonts/`, then run `scripts/build-glyphs.sh`. The Black, Bold and Bold Italic TTFs were instanced from the Nunito variable font with [fonttools](https://github.com/fonttools/fonttools) (`fonttools varLib.instancer`).
 - `scripts/media/clip.html` and `scripts/media/og.html` draw the README clip and the link-preview card (`docs/images/og.jpg`). Serve the repo, open them in a 1280×720 or 1200×630 window, and record or screenshot; `clip.html` starts its 12-second run when you call `window.__go()`.
-- The demo query string opens any view, e.g. `demo/?style=night&c=139.7671,35.6812&z=15&pois=all&3d=1&highlights=1`; `ui=0` hides the controls, `overpass=<url>` uses another Overpass instance for card details.
+- The demo query string opens any view, e.g. `demo/?style=night&c=139.7671,35.6812&z=15&pois=all&3d=1&highlights=1`; `pitch=<degrees>` sets the tilt with `3d=1` (default 55), `ui=0` hides the controls, `gallery=1` opens the icon gallery, `overpass=<url>` uses another Overpass instance for card details.
+
+### Adding an icon
+
+Add a line to [`icons/manifest.json`](icons/manifest.json), naming a family and a [Phosphor](https://phosphoricons.com) glyph (its base name; Blip uses the fill weight), then run `npm run build` and commit `dist/`:
+
+```json
+"ramen": { "family": "food", "glyph": "bowl-steam" }
+```
+
+**A glyph Phosphor does not have** (the `stupa` is one): draw it as an SVG in [`icons/glyphs/`](icons/glyphs/) and point the entry at it with `"svg"` instead of `"glyph"`. Draw it on Phosphor's 256 × 256 grid (`viewBox="0 0 256 256"`), as solid filled shapes in `currentColor` with no strokes, styles, scripts or links, at the weight of Phosphor's fill set, so the badge treats it like any other glyph. A test checks each one. Custom glyphs are MIT, like the code.
+
+```json
+"stupa": { "family": "sight", "svg": "glyphs/stupa.svg" }
+```
+
+A new family needs one more line in [`icons/families.mjs`](icons/families.mjs) with its fill colour. To show a new POI class on the map, map the OpenMapTiles class to the icon name in [`src/poi-icons.mjs`](src/poi-icons.mjs).
 
 ## Credits and licences
 
-- **Blip** code, styles and palettes: [MIT](LICENSE), © 2026 Balazs Nemethi.
-- **Badge frame** artwork (the tile behind each icon): Blip's own, [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/).
-- **Icon glyphs** inside the badges: [Phosphor Icons](https://phosphoricons.com), MIT; the custom glyphs in `icons/glyphs/` (the `stupa`) are Blip's own, MIT.
-- **Label font**: [Nunito](https://github.com/googlefonts/nunito) by The Nunito Project Authors, SIL Open Font License 1.1 (`dist/fonts/OFL.txt`).
-- **Map data**: © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors, ODbL 1.0.
-- **Tile schema**: © [OpenMapTiles](https://www.openmaptiles.org/), CC-BY 4.0.
-- **Tiles**: [OpenFreeMap](https://openfreemap.org).
-- **Renderer**: [MapLibre GL JS](https://maplibre.org), BSD-3-Clause (a peer dependency, not bundled).
-- **Card details** (opt-in, fetched at runtime, not bundled): OpenStreetMap data through the Overpass API, ODbL 1.0; Wikipedia text, CC BY-SA 4.0; images from Wikimedia Commons, each under its own licence (the card links its file page).
+- **Blip** code, styles and palettes: [MIT](LICENSE), © 2026 Balazs Nemethi. The badge frame artwork is Blip's own, [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/).
+- **Icon glyphs:** [Phosphor Icons](https://phosphoricons.com), MIT. The custom glyphs in `icons/glyphs/` (the `stupa`) are Blip's own, MIT.
+- **Label font:** [Nunito](https://github.com/googlefonts/nunito), SIL Open Font License 1.1.
+- **Map data:** © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors, ODbL 1.0. **Tile schema:** © [OpenMapTiles](https://www.openmaptiles.org/), CC-BY 4.0. **Default tiles:** [OpenFreeMap](https://openfreemap.org).
+- **Renderer:** [MapLibre GL JS](https://maplibre.org), BSD-3-Clause (a peer dependency, not bundled).
+- **Card details** (opt-in, fetched at runtime): OpenStreetMap via Overpass, ODbL 1.0; Wikipedia text, CC BY-SA 4.0; Wikimedia Commons images, each under its own licence.
 
-Each style generated with the default tiles carries the attribution `OpenFreeMap © OpenMapTiles Data from OpenStreetMap`; keep MapLibre's attribution control visible. Full licence texts and details are in [NOTICE.md](NOTICE.md).
+Styles built with the default tiles carry the attribution `OpenFreeMap © OpenMapTiles Data from OpenStreetMap`. Keep MapLibre's attribution control visible. Full notices are in [NOTICE.md](NOTICE.md).

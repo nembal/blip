@@ -65,8 +65,8 @@ export const night = {
 
 export const palettes = { day, night }
 export const PALETTE_KEYS = Object.keys(day)
-// Keys added after 0.4.0. A custom palette may leave them out; the style falls
-// back to an older key (transitTunnel → transit) so existing palettes keep working.
+// Keys a custom palette may leave out: the style falls back to an older key
+// (transitTunnel → transit), so palettes written before the key existed keep working.
 export const OPTIONAL_PALETTE_KEYS = ['transitTunnel']
 
 // Highlight colours for user GeoJSON (see overlays.mjs). Saturated enough to

@@ -137,6 +137,7 @@ export interface MapLike {
   /** For hover and selected feature-state; without them, no feature-state is set. */
   getSource?(id: string): { type: string } | undefined
   getLayer?(id: string): { source?: string } | undefined
+  getFeatureState?(feature: { source: string; id: string | number }): Record<string, unknown> | undefined
   setFeatureState?(feature: { source: string; id: string | number }, state: Record<string, unknown>): void
 }
 
