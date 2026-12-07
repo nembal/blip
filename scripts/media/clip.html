@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Blip 6 clip</title>
+<link rel="stylesheet" href="https://unpkg.com/maplibre-gl@6.20.0/dist/maplibre-gl.css">
+<link rel="stylesheet" href="../../src/player-marker.css">
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #aab4bb; font-family: system-ui, sans-serif; }
+  .m { position: absolute; inset: 0; }
+  #night { opacity: 0; }
+  .maplibregl-ctrl-attrib { font-size: 11px; }
+  .chip { position: absolute; left: 24px; top: 24px; z-index: 5; display: flex; align-items: center; gap: 10px;
+          padding: 8px 18px 8px 10px; border-radius: 999px; background: #2a1830; color: #fff;
+          font-weight: 900; font-size: 22px; letter-spacing: 0.06em; box-shadow: 0 4px 14px rgba(0,0,0,.25); }
+  .chip b { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; background: #ff3d9a; font-size: 20px; }
+</style>
+</head>
+<body>
+<div id="day" class="m"></div>
+<div id="night" class="m"></div>
+<div class="chip"><b>6</b>BLIP</div>
+<script type="module">
+  import * as maplibregl from 'https://unpkg.com/maplibre-gl@6.20.0/dist/maplibre-gl.mjs'
+  import { createStyle } from '../../src/index.mjs'
+  import { createPlayerMarker } from '../../src/player-marker.mjs'
+  import { highlightLayers, firstLabelLayerId } from '../../src/overlays.mjs'
+  import { sketch } from '../../src/sketch.mjs'
+
+  const route = [[100.51288,13.73782],[100.51253,13.73832],[100.51196,13.73907],[100.51146,13.73943],[100.51105,13.73969],[100.51016,13.74021],[100.50955,13.74055],[100.50879,13.74085],[100.50818,13.74125],[100.50753,13.74178],[100.50697,13.74236]]
+  const k = Math.cos(13.74 * Math.PI / 180)
+  const seg = route.slice(1).map((b, i) => Math.hypot((b[0] - route[i][0]) * k, b[1] - route[i][1]))
+  const total = seg.reduce((a, b) => a + b, 0)
+  const at = (f) => {
+    let s = f * total
+    for (let i = 0; i < seg.length; i++) {
+      if (s <= seg[i] || i === seg.length - 1) {
+        const t = Math.min(1, s / seg[i]), a = route[i], b = route[i + 1]
+        const brg = (Math.atan2((b[0] - a[0]) * k, b[1] - a[1]) * 180 / Math.PI + 360) % 360
+        return { lng: a[0] + (b[0] - a[0]) * t, lat: a[1] + (b[1] - a[1]) * t, brg }
+      }
+      s -= seg[i]
+    }
+  }
+
+  // One fake GPS feeds both player markers.
+  const cbs = []
+  Object.defineProperty(navigator, 'geolocation', { configurable: true, value: { watchPosition: (ok) => { cbs.push(ok); return cbs.length }, clearWatch() {} } })
+
+  const base = new URL('../../dist/', location.href).href
+  const data = fetch(new URL('../../demo/sample-highlights.geojson', location.href)).then((r) => r.json())
+    .then((d) => ({ one: sketch(d), two: sketch(d, { pass: 2 }) }))
+  const start = { center: [100.5118, 13.7388], zoom: 15.9, bearing: 0, pitch: 0 }
+  const end = { center: [100.5090, 13.7405], zoom: 16.5, bearing: -20, pitch: 35 }
+
+  const make = (id, palette) => new Promise((resolve) => {
+    const map = new maplibregl.Map({ container: id, style: createStyle({ palette, base, pois: 'all' }), ...start, attributionControl: { compact: false }, fadeDuration: 0 })
+    map.on('style.load', async () => {
+      const { one, two } = await data
+      map.addSource('hl', { type: 'geojson', data: one, promoteId: 'id' })
+      map.addSource('hl-pass2', { type: 'geojson', data: two })
+      for (const layer of highlightLayers('hl', { style: 'sketch', traceSource: 'hl-pass2' })) map.addLayer(layer, firstLabelLayerId(map.getStyle()))
+      createPlayerMarker(maplibregl, map).start()
+      map.once('idle', () => resolve(map))
+    })
+  })
+  const maps = await Promise.all([make('day', 'day'), make('night', 'night')])
+  const feed = (f) => { const p = at(f); for (const cb of cbs) cb({ coords: { longitude: p.lng, latitude: p.lat, accuracy: 8, heading: p.brg } }) }
+  feed(0)
+
+  const ease = (x) => x < 0.5 ? 2 * x * x : 1 - (-2 * x + 2) ** 2 / 2
+  const lerp = (a, b, t) => a + (b - a) * t
+  window.__ready = true
+  window.__go = () => {
+    const DUR = 12000, FADE_AT = 5200, FADE = 1000, t0 = performance.now()
+    let last = 0
+    const frame = (now) => {
+      const ms = Math.min(DUR, now - t0), f = ms / DUR, e = ease(f)
+      const cam = {
+        center: [lerp(start.center[0], end.center[0], e), lerp(start.center[1], end.center[1], e)],
+        zoom: lerp(start.zoom, end.zoom, e), bearing: lerp(start.bearing, end.bearing, e), pitch: lerp(start.pitch, end.pitch, e),
+      }
+      for (const m of maps) m.jumpTo(cam)
+      if (now - last > 50) { feed(f); last = now }
+      document.getElementById('night').style.opacity = String(Math.min(1, Math.max(0, (ms - FADE_AT) / FADE)))
+      if (ms < DUR) requestAnimationFrame(frame)
+    }
+    requestAnimationFrame(frame)
+  }
+</script>
+</body>
+</html>

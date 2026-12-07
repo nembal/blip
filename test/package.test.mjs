@@ -19,7 +19,8 @@ test('committed dist matches a fresh build', () => {
 })
 
 test('forbidden names appear nowhere in tracked files', () => {
-  const hits = sh("git grep -n -i -E 'gta|leonida|rockstar|mapgenie' -- . ':!test/package.test.mjs' || true")
+  // -I skips binary files: compressed media can hold those letters by chance.
+  const hits = sh("git grep -n -I -i -E 'gta|leonida|rockstar|mapgenie' -- . ':!test/package.test.mjs' || true")
   assert.equal(hits, '')
 })
 
@@ -34,7 +35,7 @@ test('every export path in package.json exists', () => {
     assert.ok(statSync(new URL(`../${path}`, import.meta.url)), `${key} -> ${target}`)
     if (target.includes('*')) assert.ok(statSync(new URL('../dist/blip-day.json', import.meta.url)).isFile())
   }
-  assert.equal(pkg.version, '0.5.0')
+  assert.equal(pkg.version, '6.0.0')
 })
 
 test('the files list ships everything a git or npm install needs', () => {

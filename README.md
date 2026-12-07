@@ -1,14 +1,28 @@
-# Blip
+# Blip 6
 
 [![Tests](https://github.com/nembal/blip/actions/workflows/test.yml/badge.svg)](https://github.com/nembal/blip/actions/workflows/test.yml)
 
-**An open-world game-map look for [MapLibre](https://maplibre.org).** Flat saturated water, pale roads, blocky buildings, big outlined labels and pastel badge icons, in a day and a night palette. Blip is a map style plus a few small helpers (highlights, a live player marker, tappable badges with dropped pins): it works with free [OpenFreeMap](https://openfreemap.org) tiles out of the box, needs no API key and no build step, and is MIT licensed.
+**Your city, as an open-world game map. Version six, out the same season as the game you're thinking of.**
 
-**[Live demo](https://nembal.github.io/blip/)** · [Icon gallery](https://nembal.github.io/blip/demo/?gallery=1) · [Day style JSON](https://nembal.github.io/blip/dist/blip-day.json) · [Night style JSON](https://nembal.github.io/blip/dist/blip-night.json)
+Neon highways, flat saturated water, blocky buildings, big outlined labels and pastel mission badges, in a day and a night palette. Drop a waypoint, light up a street, and put a player marker on your real location.
+
+Blip is a [MapLibre](https://maplibre.org) style plus a few small helpers (highlights, a live player marker, tappable badges with dropped pins). It runs on free [OpenFreeMap](https://openfreemap.org) tiles out of the box, needs no API key and no build step, and is MIT licensed.
+
+**[Open the map →](https://nembal.github.io/blip/)** · [Every icon](https://nembal.github.io/blip/demo/?gallery=1) · [See it used: a Bangkok guide with quests](https://www.nembal.com/bangkok) · [Day style JSON](https://nembal.github.io/blip/dist/blip-day.json) · [Night style JSON](https://nembal.github.io/blip/dist/blip-night.json)
+
+[![Twelve seconds of Blip: a player marker walks down a glowing pink Yaowarat Road in Bangkok while the map turns from day to night](docs/images/blip-6.webp)](https://nembal.github.io/blip/demo/?highlights=1&pois=all&c=100.5100,13.7400&z=15.8)
+
+<sub>[Download the clip as MP4](docs/media/blip-6.mp4) (1280×720, 12 s)</sub>
 
 | Day | Night |
 |-----|-------|
 | ![Blip day style over central Bangkok: teal river, pale roads, yellow expressways, white outlined labels and blue transit badges](docs/images/bangkok-day.webp) | ![Blip night style over the same view: deep blue water, navy land, amber expressways and the same badges](docs/images/bangkok-night.webp) |
+
+## Built with Blip
+
+[![The Bangkok guide: a quest route along Song Wat Road by the river, drawn in Blip](docs/images/built-with-bangkok.jpg)](https://www.nembal.com/bangkok)
+
+**[Bangkok, the map](https://www.nembal.com/bangkok)**: a hand-picked city guide built on Blip. Six walkable quests with routes and tick-off steps, about 130 spots for street food, coffee and bars, outlined neighbourhoods and alerts for road closures, and it works on a phone in the street. Made something with Blip? Open an issue and it can go here.
 
 ## Use it
 
@@ -47,7 +61,7 @@ That is all: the style brings its own tiles (OpenFreeMap), fonts and icon sprite
 Blip is not on npm yet. Install it from GitHub, pinned to a tag:
 
 ```sh
-npm install github:nembal/blip#v0.5.0 maplibre-gl
+npm install github:nembal/blip#v6.0.0 maplibre-gl
 ```
 
 ```js
@@ -297,7 +311,7 @@ enableInteraction(maplibregl, map, { details: async ({ name, lng, lat }, signal)
 
 The hosted URLs follow the `main` branch. For a fixed version, or to serve everything yourself:
 
-- **Pin a version** with a CDN copy of a tag: `createStyle({ base: 'https://cdn.jsdelivr.net/gh/nembal/blip@v0.5.0/dist/' })`.
+- **Pin a version** with a CDN copy of a tag: `createStyle({ base: 'https://cdn.jsdelivr.net/gh/nembal/blip@v6.0.0/dist/' })`.
 - **Serve it yourself:** copy `dist/` (at least `fonts/` and `sprites/`) to your server and pass its URL as `base`, e.g. `createStyle({ base: 'https://example.com/maps/blip/' })`. In the browser a path such as `createStyle({ base: '/maps/blip/' })` also works: Blip resolves it against the page, because MapLibre rejects relative sprite URLs. When the style is built on the server (SSR), pass the absolute URL. `dist/` holds the two styles, `fonts/` (glyph PBFs plus the Nunito licence `OFL.txt`), `sprites/` and `icons/` (with `LICENSE.txt`, the Phosphor MIT notice). Copy the licence files along with the glyphs and icons.
 - **Use a static style file:** take `dist/blip-day.json` and change its `glyphs` and `sprite` URLs to your copy.
 - **Other tiles:** pass `tiles` with any TileJSON URL in the OpenMapTiles schema (MapTiler, your own Planetiler build, ...). Blip then drops its OpenFreeMap credit and MapLibre shows the attribution from your provider's TileJSON; if the TileJSON has none, or you need different wording, pass it as `attribution`. Keep the attribution your provider requires.
@@ -310,6 +324,10 @@ The hosted URLs follow the `main` branch. For a fixed version, or to serve every
 - **Metro and skytrain lines appear from zoom 14.** The OpenMapTiles tiles leave most of them out below that.
 - **The default tile host is free, with no SLA.** OpenFreeMap is a generous public service; for anything critical, host tiles yourself or use a provider with a contract (the `tiles` option).
 - **No sea or road shields, no house numbers, no hillshading.** The look is a calm game map, not a navigation map.
+
+## Versions
+
+**6.0.0** is Blip's sixth release, after 0.1 to 0.5, and the first one called stable. The API is the same as 0.5.0, so upgrading is just the version bump. From here on, a breaking change bumps the major number. Tags and notes are on the [releases page](https://github.com/nembal/blip/releases).
 
 ## Contributing
 
@@ -325,6 +343,7 @@ node scripts/shots.mjs  # 40-frame screenshot matrix (needs agent-browser) -> sh
 - `dist/` is committed so the package works from Git and from GitHub Pages without a build. After changing `src/`, `icons/` or the palettes, run `npm run build` and commit `dist/`; a test fails if the committed `dist/` differs from a fresh build (`sharp` is pinned to an exact version so the sprite PNGs rebuild byte-identically).
 - Every colour lives in [`src/palettes.mjs`](src/palettes.mjs) or [`icons/families.mjs`](icons/families.mjs); keep hex values out of the layer code.
 - **Rebuilding the glyphs** is only needed when the font changes, and is not part of `npm run build`. Install the tool with `cargo install build_pbf_glyphs`, put the TTFs in `fonts/`, then run `scripts/build-glyphs.sh`. The Black, Bold and Bold Italic TTFs were instanced from the Nunito variable font with [fonttools](https://github.com/fonttools/fonttools) (`fonttools varLib.instancer`).
+- `scripts/media/clip.html` and `scripts/media/og.html` draw the README clip and the link-preview card (`docs/images/og.jpg`). Serve the repo, open them in a 1280×720 or 1200×630 window, and record or screenshot; `clip.html` starts its 12-second run when you call `window.__go()`.
 - The demo query string opens any view, e.g. `demo/?style=night&c=139.7671,35.6812&z=15&pois=all&3d=1&highlights=1`; `ui=0` hides the controls, `overpass=<url>` uses another Overpass instance for card details.
 
 ## Credits and licences
