@@ -1,4 +1,4 @@
-# Runs the tests and validates both styles on every push and pull request.
+# Runs the tests, validates both styles and checks the npm tarball on every push and pull request.
 name: Tests
 
 on:
@@ -20,3 +20,17 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: npm run validate
+      # The tarball must hold the library, styles and licence files, and nothing else
+      # (no docs media, shots, scripts or tests).
+      - name: Check the npm tarball
+        run: |
+          npm pack --dry-run --json | node -e '
+            const files = JSON.parse(require("fs").readFileSync(0))[0].files.map((f) => f.path)
+            const ok = (p) => /^(src\/|dist\/|LICENSE$|NOTICE\.md$|README\.md$|package\.json$)/.test(p)
+            const stray = files.filter((p) => !ok(p))
+            for (const need of ["src/index.mjs", "src/index.d.ts", "dist/blip-day.json", "dist/blip-night.json"]) {
+              if (!files.includes(need)) stray.push("missing " + need)
+            }
+            if (stray.length) { console.error("Unexpected tarball contents:\n" + stray.join("\n")); process.exit(1) }
+            console.log(files.length + " files in the tarball")
+          '
