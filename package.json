@@ -20,7 +20,12 @@
   "bugs": "https://github.com/nembal/blip/issues",
   "author": "Balazs Nemethi",
   "type": "module",
-  "engines": { "node": ">=22" },
+  "engines": {
+    "node": ">=22"
+  },
+  "sideEffects": [
+    "*.css"
+  ],
   "types": "./src/index.d.ts",
   "license": "MIT",
   "files": [
@@ -34,6 +39,7 @@
     "test": "node --test --test-concurrency=1 \"test/*.test.mjs\"",
     "build": "node build.mjs && node icons/build.mjs",
     "validate": "gl-style-validate dist/blip-day.json && gl-style-validate dist/blip-night.json",
+    "prepublishOnly": "npm test && npm run validate",
     "demo": "npx -y serve@14 -l tcp://localhost:4173 .",
     "shots": "node scripts/shots.mjs"
   },
@@ -80,6 +86,10 @@
       "types": "./src/sketch.d.ts",
       "default": "./src/sketch.mjs"
     },
-    "./dist/*": "./dist/*"
+    "./dist/*": "./dist/*",
+    "./package.json": "./package.json"
+  },
+  "publishConfig": {
+    "access": "public"
   }
 }
