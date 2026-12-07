@@ -69,7 +69,7 @@ import { createStyle } from 'blip-map-style'
 const map = new maplibregl.Map({ container: 'map', style: createStyle({ palette: 'night', pois: 'all' }) })
 ```
 
-The package exports `createStyle`, `palettes` and `PALETTE_KEYS` from the root, plus `blip-map-style/overlays`, `blip-map-style/player-marker`, `blip-map-style/player-marker.css`, `blip-map-style/interact`, `blip-map-style/interact.css`, `blip-map-style/details`, `blip-map-style/sketch` and every built file under `blip-map-style/dist/*`. MapLibre GL JS (5 or newer) is a peer dependency; Blip never imports it at runtime. TypeScript declarations ship beside each module (`src/*.d.ts`, wired through the `types` export conditions); `createStyle()` returns maplibre-gl's `StyleSpecification`, so it passes to `new Map({ style })` and `setStyle()` without a cast.
+The package exports `createStyle`, `palettes`, `PALETTE_KEYS` and `OPTIONAL_PALETTE_KEYS` from the root, plus `blip-map-style/overlays`, `blip-map-style/player-marker`, `blip-map-style/player-marker.css`, `blip-map-style/interact`, `blip-map-style/interact.css`, `blip-map-style/details`, `blip-map-style/sketch` and every built file under `blip-map-style/dist/*`. MapLibre GL JS (5 or newer) is a peer dependency; Blip never imports it at runtime. TypeScript declarations ship beside each module (`src/*.d.ts`, wired through the `types` export conditions); `createStyle()` returns maplibre-gl's `StyleSpecification`, so it passes to `new Map({ style })` and `setStyle()` without a cast.
 
 ## `createStyle(options)`
 
@@ -171,8 +171,6 @@ Each feature's `properties`:
 
 **Hover and selected glow.** A highlight lights up while its feature-state has `hover` or `selected` set: the area tint goes from 0.22 to 0.42, its edge from 3 to 5 px, and a soft glow in the feature's colour appears around it (the `-area-glow` layer, under the edge, invisible otherwise); a street's glow doubles in strength and its core widens a little. [`enableInteraction`](#tap-and-pins) sets both states for you when the highlight layers are in its `layers` (hover under the mouse, selected while the feature's card is open), or set them yourself with `map.setFeatureState`. feature-state needs feature ids: add the source with `promoteId: 'id'` (features carry `properties.id`, any string or number) or `generateId: true`. Any highlight with an id glows under the mouse, even one without a `title` (it just gets no tag or card). Without ids nothing breaks; there is just no glow. The state keys `hover` and `selected` on those sources belong to Blip: `enableInteraction` sets and clears them, so do not use them for anything else there. MapLibre does not animate feature-state changes, so the glow switches on at once.
 
-**Upgrading from 0.4.** `-area-glow` is a new layer at index 1 of the list (between `-area-fill` and `-area-edge`): code that picks highlight layers by position needs updating. Area titles changed from white on a colour halo to colour on a dark halo. Buddhist places of worship (`pois: 'all'`) now draw the new `stupa` badge instead of `temple`.
-
 ### Hand-drawn outlines
 
 For a sketched, hand-inked look, run the GeoJSON through `sketch()` and use the `'sketch'` style:
@@ -227,7 +225,7 @@ locateButton.addEventListener('click', async () => {
 - Geolocation needs HTTPS (or `localhost`); on plain HTTP `start()` resolves `false` with `'insecure'`.
 - `stop()` removes the marker and its listeners (a later `'denied'` error does the same), `recenter()` turns `follow` back on, `getPosition()` returns the last `{ lng, lat, accuracy, heading }` or `null`.
 - Restyle it with CSS custom properties, set on `:root`, the map container or any other ancestor: `--blip-player-fill`, `--blip-player-ink`, `--blip-player-accent`.
-- **A locate button.** `.blip-locate` is a round 48 px icon button. Add `.blip-locate--pill` for a pill with an icon and a text label, at least 44 px tall, which says what it does (the demo uses it):
+- **A locate button.** `.blip-locate` is a round 48 px icon button. Add `.blip-locate--pill` for a pill with an icon and a text label, at least 48 px tall, which says what it does (the demo uses it):
 
   ```html
   <button class="blip-locate blip-locate--pill"><svg>…</svg><span>Locate me</span></button>
@@ -332,19 +330,19 @@ The hosted URLs follow the `main` branch. For a fixed version, or to serve every
 ## Contributing
 
 ```sh
-npm install
+npm ci
 npm test              # node --test --test-concurrency=1 "test/*.test.mjs"
 npm run build         # dist/blip-*.json, dist/icons/*, dist/sprites/*
 npm run validate      # checks both styles against the MapLibre style spec
 npm run demo          # serves the repo on http://localhost:4173 -> open /demo/
-node scripts/shots.mjs  # 40-frame screenshot matrix (needs agent-browser) -> shots/index.html
+npm run shots         # 40-frame screenshot matrix (needs agent-browser and the demo server) -> shots/index.html
 ```
 
 - `dist/` is committed so the package works from Git and from GitHub Pages without a build. After changing `src/`, `icons/` or the palettes, run `npm run build` and commit `dist/`; a test fails if the committed `dist/` differs from a fresh build (`sharp` is pinned to an exact version so the sprite PNGs rebuild byte-identically).
 - Every colour lives in [`src/palettes.mjs`](src/palettes.mjs) or [`icons/families.mjs`](icons/families.mjs); keep hex values out of the layer code.
 - **Rebuilding the glyphs** is only needed when the font changes, and is not part of `npm run build`. Install the tool with `cargo install build_pbf_glyphs`, put the TTFs in `fonts/`, then run `scripts/build-glyphs.sh`. The Black, Bold and Bold Italic TTFs were instanced from the Nunito variable font with [fonttools](https://github.com/fonttools/fonttools) (`fonttools varLib.instancer`).
 - `scripts/media/clip.html` and `scripts/media/og.html` draw the README clip and the link-preview card (`docs/images/og.jpg`). Serve the repo, open them in a 1280×720 or 1200×630 window, and record or screenshot; `clip.html` starts its 12-second run when you call `window.__go()`.
-- The demo query string opens any view, e.g. `demo/?style=night&c=139.7671,35.6812&z=15&pois=all&3d=1&highlights=1`; `ui=0` hides the controls, `overpass=<url>` uses another Overpass instance for card details.
+- The demo query string opens any view, e.g. `demo/?style=night&c=139.7671,35.6812&z=15&pois=all&3d=1&highlights=1`; `pitch=<degrees>` sets the tilt with `3d=1` (default 55), `ui=0` hides the controls, `gallery=1` opens the icon gallery, `overpass=<url>` uses another Overpass instance for card details.
 
 ## Credits and licences
 
