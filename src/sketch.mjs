@@ -9,6 +9,7 @@
 // so the same data always draws the same line (no flicker between renders).
 //
 //   map.addSource('hl', { type: 'geojson', data: sketch(data), promoteId: 'id' })
+import { round6 } from './geo.mjs'
 
 const M_PER_DEG = 111320
 // Wavelengths (metres) and weights of the three sines. The weights sum to 1, so
@@ -26,8 +27,6 @@ const RING_WIDTH = 0.25
 const MAX_POINTS = 5000
 // Lines ease the wobble in and out over this many metres, so their ends stay put.
 const TAPER_M = 120
-
-const round6 = (n) => Number(n.toFixed(6))
 
 // 32-bit FNV-1a of a string, and a small seeded PRNG (mulberry32).
 function hash(str) {

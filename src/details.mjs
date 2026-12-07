@@ -5,6 +5,7 @@
 //
 // fetchPlaceDetails never throws for network trouble: a failed, slow or
 // malformed response counts as "nothing found".
+import { round6, wrapLng } from './geo.mjs'
 
 /** Sent as Api-User-Agent on Wikipedia requests (browsers do not let a page set User-Agent). Keep equal to package.json. */
 export const VERSION = '6.0.0'
@@ -18,8 +19,6 @@ export const DETAILS_DEFAULTS = Object.freeze({
   timeoutMs: 6000,
 })
 
-const round6 = (n) => Number(n.toFixed(6))
-const wrapLng = (lng) => (lng >= -180 && lng < 180 ? lng : ((((lng + 180) % 360) + 360) % 360) - 180)
 // A Wikipedia language code: 'en', 'zh-yue', 'simple'. Anything else would
 // put an OSM tag's text into a host name.
 const LANG = /^[a-z]{2,3}(?:-[a-z0-9]{2,8})*$|^simple$/i
