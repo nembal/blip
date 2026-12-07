@@ -60,18 +60,21 @@ const ARROW_SVG =
 
 export function createPlayerMarker(maplibregl, map, options = {}) {
   const { follow = false, onError, onUpdate } = options
-  let watchId = null, marker = null, el = null, position = null
-  let following = follow, started = null, stopped = false, runs = 0
+  // One session per start(). Every way a session ends (stop(), a failure before
+  // the first fix, a denial at any time) goes through end(), which tears down all
+  // of it, so the next start() always begins from a clean slate. Callbacks from a
+  // session that has ended check `session !== s` and do nothing.
+  let session = null
+  let marker = null, el = null, position = null, following = follow
   let shown = null, target = null, raf = null // rotation animation state
   let heading = null, hasCompass = false
-  let settle = null // resolves the pending start() promise
-  const listeners = []
 
   const fail = (reason) => { if (onError) onError(reason) }
 
   // Rotation: ease towards the target, always the short way round.
   const frame = () => {
     raf = null
+    if (!marker) return
     const d = shortestTurn(shown, target)
     shown = Math.abs(d) < 0.5 ? target : shown + d * 0.3
     marker.setRotation(shown)
@@ -107,7 +110,7 @@ export function createPlayerMarker(maplibregl, map, options = {}) {
   })
   // The accuracy circle survives setStyle: style.load re-adds it.
   const syncAccuracy = () => {
-    if (!position || stopped) return
+    if (!position || !session) return
     try {
       if (!map.getSource(ACCURACY_SOURCE)) map.addSource(ACCURACY_SOURCE, { type: 'geojson', data: accuracyData() })
       else map.getSource(ACCURACY_SOURCE).setData(accuracyData())
@@ -141,65 +144,78 @@ export function createPlayerMarker(maplibregl, map, options = {}) {
   }
   const onDragStart = () => { following = false }
 
-  const listen = (name, fn) => { window.addEventListener(name, fn); listeners.push([name, fn]) }
-
-  async function run(id) {
-    if (typeof window === 'undefined' || !window.isSecureContext) { fail('insecure'); return false }
-    if (typeof navigator === 'undefined' || !navigator.geolocation) { fail('unavailable'); return false }
-    let compassOk = true
-    if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') {
-      try { compassOk = (await DeviceOrientationEvent.requestPermission()) === 'granted' } catch { compassOk = false }
-      // stop() (or stop() then start()) may have happened during the prompt.
-      if (stopped || id !== runs) return false
-    }
-    if (compassOk && typeof window.addEventListener === 'function') {
-      listen('deviceorientationabsolute', onOrientation) // Android Chrome
-      listen('deviceorientation', onOrientation) // iOS (webkitCompassHeading)
-    }
-    map.on('dragstart', onDragStart)
-    map.on('style.load', syncAccuracy)
-    return new Promise((resolve) => {
-      settle = (ok) => { settle = null; resolve(ok) }
-      watchId = navigator.geolocation.watchPosition(
-        (pos) => { onFix(pos); if (settle) settle(true) },
-        (err) => {
-          const denied = err && err.code === 1
-          fail(denied ? 'denied' : 'unavailable')
-          // Before the first fix any error ends the run; after it only a denial
-          // does (a timeout is transient and the watch keeps trying).
-          if (settle || denied) stop() // stop() resolves a pending start() with false
-        },
-        { enableHighAccuracy: true, maximumAge: 1000, timeout: 20000 },
-      )
-      // A synchronous error callback runs before watchId is assigned.
-      if (stopped) navigator.geolocation.clearWatch(watchId)
-    })
-  }
-
-  function stop() {
-    stopped = true
-    if (watchId !== null) { navigator.geolocation.clearWatch(watchId); watchId = null }
-    for (const [name, fn] of listeners.splice(0)) window.removeEventListener(name, fn)
+  // Ends session s and undoes everything it set up. Safe to call more than once,
+  // and a no-op for a session that is no longer current.
+  function end(s) {
+    if (session !== s) return
+    session = null
+    if (s.watchId !== null) navigator.geolocation.clearWatch(s.watchId)
+    for (const [name, fn] of s.listeners.splice(0)) window.removeEventListener(name, fn)
+    if (s.onMap) { map.off('dragstart', onDragStart); map.off('style.load', syncAccuracy) }
     if (raf !== null && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(raf)
     raf = null
-    map.off('dragstart', onDragStart)
-    map.off('style.load', syncAccuracy)
     if (marker) { marker.remove(); marker = null }
+    el = null
     try {
       if (map.getLayer(ACCURACY_LAYER)) map.removeLayer(ACCURACY_LAYER)
       if (map.getSource(ACCURACY_SOURCE)) map.removeSource(ACCURACY_SOURCE)
     } catch { /* map already gone */ }
-    started = null; position = null
-    heading = null; hasCompass = false // a later start() begins without the old heading
-    if (settle) settle(false)
+    position = null; shown = null; target = null
+    heading = null; hasCompass = false // the next session starts without the old heading
+    s.resolve(false) // no-op if the first fix already resolved it true
+  }
+
+  async function run(s) {
+    if (typeof window === 'undefined' || !window.isSecureContext) { fail('insecure'); return end(s) }
+    if (typeof navigator === 'undefined' || !navigator.geolocation) { fail('unavailable'); return end(s) }
+    let compassOk = true
+    if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') {
+      try { compassOk = (await DeviceOrientationEvent.requestPermission()) === 'granted' } catch { compassOk = false }
+      if (session !== s) return // stop() ran during the prompt
+    }
+    if (compassOk && typeof window.addEventListener === 'function') {
+      for (const name of ['deviceorientationabsolute', 'deviceorientation']) { // Android Chrome, iOS
+        window.addEventListener(name, onOrientation)
+        s.listeners.push([name, onOrientation])
+      }
+    }
+    map.on('dragstart', onDragStart)
+    map.on('style.load', syncAccuracy)
+    s.onMap = true
+    const id = navigator.geolocation.watchPosition(
+      (pos) => {
+        if (session !== s) return
+        onFix(pos)
+        s.resolve(true)
+      },
+      (err) => {
+        if (session !== s) return
+        const denied = err && err.code === 1
+        fail(denied ? 'denied' : 'unavailable')
+        // Before the first fix any error ends the session; after it only a denial
+        // does (a timeout is transient and the watch keeps trying).
+        if (!s.fixed || denied) end(s)
+      },
+      { enableHighAccuracy: true, maximumAge: 1000, timeout: 20000 },
+    )
+    // An error callback can run synchronously, before the id is known: the
+    // session has then already ended, so clear the watch here.
+    if (session === s) s.watchId = id
+    else navigator.geolocation.clearWatch(id)
   }
 
   return {
     start() {
-      if (!started || stopped) { stopped = false; shown = null; started = run(++runs) }
-      return started
+      if (session) return session.done
+      const s = { watchId: null, listeners: [], onMap: false, fixed: false, resolve: null, done: null }
+      s.done = new Promise((resolve) => {
+        s.resolve = (ok) => { if (ok) s.fixed = true; resolve(ok) }
+      })
+      session = s
+      run(s)
+      return s.done
     },
-    stop,
+    stop() { if (session) end(session) },
     recenter() {
       if (!position) return
       following = true

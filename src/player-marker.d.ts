@@ -23,9 +23,13 @@ export interface PlayerMarkerOptions {
 }
 
 export interface PlayerMarker {
-  /** Resolves true once location is on, false if it fails or stop() runs first. Call it from a tap. */
+  /**
+   * Resolves true once location is on, false if it fails or stop() runs first. Call it from a tap.
+   * While location is on (or still starting) it returns the same promise; after a failure or
+   * stop() it starts afresh, so the same marker can always be retried.
+   */
   start(): Promise<boolean>
-  /** Removes the marker, accuracy circle and every listener. */
+  /** Removes the marker, accuracy circle and every listener, and resolves a pending start() with false. */
   stop(): void
   /** Turns follow back on and flies to the player. */
   recenter(): void
