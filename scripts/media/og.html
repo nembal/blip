@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Blip 6 card</title>
+<link rel="stylesheet" href="https://unpkg.com/maplibre-gl@6.20.0/dist/maplibre-gl.css">
+<style>
+  html, body { margin: 0; width: 1200px; height: 630px; overflow: hidden; background: #1b1530; font-family: system-ui, sans-serif; }
+  .m { position: absolute; inset: 0; }
+  #night { clip-path: polygon(58% 0, 100% 0, 100% 100%, 38% 100%); }
+  .maplibregl-ctrl-attrib, .maplibregl-ctrl-logo { display: none !important; }
+  .shade { position: absolute; inset: 0; background: linear-gradient(90deg, rgba(27,21,48,.92) 0%, rgba(27,21,48,.78) 30%, rgba(27,21,48,0) 55%); }
+  .text { position: absolute; left: 64px; top: 0; bottom: 0; display: flex; flex-direction: column; justify-content: center; color: #fff; }
+  .chip { align-self: flex-start; padding: 8px 16px; border-radius: 999px; background: #ff3d9a; font-weight: 800; font-size: 22px; letter-spacing: .02em; }
+  h1 { margin: 18px 0 6px; font-size: 150px; line-height: .9; font-weight: 900; letter-spacing: -.03em; text-shadow: 0 4px 24px rgba(0,0,0,.35); }
+  h1 span { color: #ff3d9a; }
+  p { margin: 14px 0 0; max-width: 520px; font-size: 32px; line-height: 1.2; font-weight: 700; }
+  .url { margin-top: 26px; font-size: 22px; font-weight: 600; opacity: .85; }
+  .attr { position: absolute; right: 14px; bottom: 10px; color: #fff; font-size: 13px; opacity: .8; text-shadow: 0 1px 3px #000; }
+</style>
+</head>
+<body>
+<div id="day" class="m"></div>
+<div id="night" class="m"></div>
+<div class="shade"></div>
+<div class="text">
+  <div class="chip">Open source · MapLibre</div>
+  <h1>Blip <span>6</span></h1>
+  <p>Your city, as an open-world game map.</p>
+  <div class="url">nembal.github.io/blip</div>
+</div>
+<div class="attr">© OpenStreetMap contributors · OpenFreeMap · OpenMapTiles</div>
+<script type="module">
+  import * as maplibregl from 'https://unpkg.com/maplibre-gl@6.20.0/dist/maplibre-gl.mjs'
+  import { createStyle } from '../../src/index.mjs'
+  import { highlightLayers, firstLabelLayerId } from '../../src/overlays.mjs'
+  import { sketch } from '../../src/sketch.mjs'
+  const base = new URL('../../dist/', location.href).href
+  const data = fetch(new URL('../../demo/sample-highlights.geojson', location.href)).then((r) => r.json())
+    .then((d) => ({ one: sketch(d), two: sketch(d, { pass: 2 }) }))
+  const cam = { center: [100.5045, 13.7420], zoom: 15.6, bearing: -20, pitch: 30 }
+  const make = (id, palette) => new Promise((resolve) => {
+    const map = new maplibregl.Map({ container: id, style: createStyle({ palette, base, pois: 'all' }), ...cam, fadeDuration: 0, interactive: false, attributionControl: false })
+    map.on('style.load', async () => {
+      const { one, two } = await data
+      map.addSource('hl', { type: 'geojson', data: one, promoteId: 'id' })
+      map.addSource('hl-pass2', { type: 'geojson', data: two })
+      for (const layer of highlightLayers('hl', { style: 'sketch', traceSource: 'hl-pass2' })) map.addLayer(layer, firstLabelLayerId(map.getStyle()))
+      map.once('idle', resolve)
+    })
+  })
+  await Promise.all([make('day', 'day'), make('night', 'night')])
+  window.__ready = true
+</script>
+</body>
+</html>
