@@ -247,6 +247,79 @@ test('a timeout after the first fix keeps the marker', async () => {
   fail({ code: 3 })
   assert.deepEqual(errors, ['unavailable']); assert.ok(!ml.made[0].removed); assert.ok(pm.getPosition())
 })
+// --- lifecycle: every way a session ends leaves the marker ready to start again ---
+test('start() retries after an insecure context', async () => {
+  const errors = []; const g = geo()
+  setGlobal('window', { isSecureContext: false })
+  const pm = createPlayerMarker(fakeMaplibre(), fakeMap(), { onError: (r) => errors.push(r) })
+  assert.equal(await pm.start(), false)
+  setGlobal('window', fakeWindow()); setGlobal('document', { createElement: fakeEl }); setGlobal('navigator', { geolocation: g })
+  assert.equal(await pm.start(), true)
+  assert.deepEqual(errors, ['insecure']); assert.equal(g.watches, 1); assert.ok(pm.getPosition())
+})
+test('start() retries after geolocation was missing', async () => {
+  setGlobal('window', fakeWindow()); setGlobal('document', { createElement: fakeEl }); setGlobal('navigator', {})
+  const pm = createPlayerMarker(fakeMaplibre(), fakeMap())
+  assert.equal(await pm.start(), false)
+  setGlobal('navigator', { geolocation: geo() })
+  assert.equal(await pm.start(), true)
+})
+test('start() retries after an error before the first fix, with one live watch', async () => {
+  const cleared = []; let calls = 0; let ok2
+  setGlobal('window', fakeWindow()); setGlobal('document', { createElement: fakeEl })
+  setGlobal('navigator', { geolocation: {
+    watchPosition: (ok, err) => { calls++; if (calls === 1) setTimeout(() => err({ code: 2 })); else { ok2 = ok; ok(fix) } return calls },
+    clearWatch: (id) => cleared.push(id) } })
+  const map = fakeMap(); const win = globalThis.window
+  const pm = createPlayerMarker(fakeMaplibre(), map)
+  assert.equal(await pm.start(), false)
+  assert.deepEqual(cleared, [1]); assert.deepEqual(win.listeners, {}); assert.deepEqual(map.handlers, {})
+  assert.equal(await pm.start(), true)
+  assert.ok(ok2); assert.deepEqual(cleared, [1])
+})
+test('start() retries after a denial', async () => {
+  let deny = true
+  setGlobal('window', fakeWindow()); setGlobal('document', { createElement: fakeEl })
+  setGlobal('navigator', { geolocation: { watchPosition: (ok, err) => { if (deny) err({ code: 1 }); else ok(fix); return 1 }, clearWatch() {} } })
+  const pm = createPlayerMarker(fakeMaplibre(), fakeMap())
+  assert.equal(await pm.start(), false)
+  deny = false // the user allowed location in the browser settings
+  assert.equal(await pm.start(), true)
+})
+test('a synchronous error clears the watch it came from', async () => {
+  const cleared = []
+  setGlobal('window', fakeWindow()); setGlobal('document', { createElement: fakeEl })
+  setGlobal('navigator', { geolocation: { watchPosition: (_ok, err) => { err({ code: 2 }); return 5 }, clearWatch: (id) => cleared.push(id) } })
+  assert.equal(await createPlayerMarker(fakeMaplibre(), fakeMap()).start(), false)
+  assert.deepEqual(cleared, [5])
+})
+test('a callback from an ended session is ignored', async () => {
+  const ml = fakeMaplibre(); const errors = []; const callbacks = []
+  setGlobal('window', fakeWindow()); setGlobal('document', { createElement: fakeEl })
+  setGlobal('navigator', { geolocation: { watchPosition: (ok, err) => { callbacks.push({ ok, err }); ok(fix); return callbacks.length }, clearWatch() {} } })
+  const pm = createPlayerMarker(ml, fakeMap(), { onError: (r) => errors.push(r) })
+  await pm.start(); pm.stop()
+  callbacks[0].ok(fix); callbacks[0].err({ code: 1 }) // a late answer from the cleared watch
+  assert.equal(pm.getPosition(), null); assert.equal(ml.made.length, 1); assert.deepEqual(errors, [])
+  await pm.start()
+  callbacks[0].err({ code: 1 }) // still stale: must not end the new session
+  assert.ok(pm.getPosition()); assert.deepEqual(errors, [])
+})
+test('stop() during the compass prompt resolves start() false at once', async () => {
+  setGlobal('window', fakeWindow()); setGlobal('document', { createElement: fakeEl }); setGlobal('navigator', { geolocation: geo() })
+  setGlobal('DeviceOrientationEvent', { requestPermission: () => new Promise(() => {}) }) // the prompt never answers
+  const pm = createPlayerMarker(fakeMaplibre(), fakeMap())
+  const started = pm.start(); pm.stop()
+  const result = await Promise.race([started, new Promise((r) => setTimeout(() => r('pending'), 50))])
+  assert.equal(result, false)
+})
+test('start() while active returns the same resolved promise', async () => {
+  const g = geo()
+  setGlobal('window', fakeWindow()); setGlobal('document', { createElement: fakeEl }); setGlobal('navigator', { geolocation: g })
+  const pm = createPlayerMarker(fakeMaplibre(), fakeMap())
+  assert.equal(await pm.start(), true); assert.equal(await pm.start(), true); assert.equal(g.watches, 1)
+})
+
 test('the accuracy layer goes under the labels, also after setStyle', async () => {
   const map = fakeMap()
   map.layers.push({ id: 'water', type: 'fill' }, { id: 'road-label', type: 'symbol' })
