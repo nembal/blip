@@ -48,6 +48,7 @@ export function createStyle({
   const [name, p] = resolvePalette(palette)
   if (!POIS.includes(pois)) throw new Error(`Unknown pois value "${pois}" (expected ${POIS.join(', ')})`)
   if (typeof buildings3d !== 'boolean') throw new Error(`buildings3d must be a boolean, got "${buildings3d}"`)
+  if (typeof tiles !== 'string' || tiles === '') throw new Error(`tiles must be a non-empty TileJSON URL string, got ${typeof tiles === 'string' ? '""' : typeof tiles}`)
   if (attribution !== undefined && typeof attribution !== 'string') throw new Error(`attribution must be a string, got ${typeof attribution}`)
   const root = resolveBase(base)
   // Custom tiles: without an explicit attribution, the provider's TileJSON supplies it.

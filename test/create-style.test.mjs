@@ -68,6 +68,12 @@ test('an explicit attribution is used as given', () => {
   assert.throws(() => createStyle({ attribution: 5 }), /attribution must be a string/)
 })
 
+test('tiles must be a non-empty string', () => {
+  assert.throws(() => createStyle({ tiles: 5 }), /tiles must be a non-empty/)
+  assert.throws(() => createStyle({ tiles: '' }), /tiles must be a non-empty/)
+  assert.throws(() => createStyle({ tiles: null }), /tiles must be a non-empty/)
+})
+
 test('the style records its resolved base in metadata', () => {
   assert.equal(createStyle().metadata['blip:base'], 'https://nembal.github.io/blip/dist/')
   assert.equal(createStyle({ base: 'https://x.test/blip' }).metadata['blip:base'], 'https://x.test/blip/')
