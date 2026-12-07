@@ -8,7 +8,7 @@
 import { round6, wrapLng } from './geo.mjs'
 
 /** Sent as Api-User-Agent on Wikipedia requests (browsers do not let a page set User-Agent). Keep equal to package.json. */
-export const VERSION = '6.0.0'
+export const VERSION = '6.0.1'
 const WIKI_HEADERS = Object.freeze({ 'Api-User-Agent': `blip-map-style/${VERSION} (https://github.com/nembal/blip)` })
 
 export const DETAILS_DEFAULTS = Object.freeze({

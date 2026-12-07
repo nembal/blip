@@ -61,7 +61,7 @@ That is all: the style brings its own tiles (OpenFreeMap), fonts and icon sprite
 Use the package for `createStyle` (palettes, POI modes, 3D buildings, other tiles) and the helpers below. Blip is not on npm yet, and an npm release is coming. Until then, install it from GitHub, pinned to a tag:
 
 ```sh
-npm install github:nembal/blip#v6.0.0 maplibre-gl
+npm install github:nembal/blip#v6.0.1 maplibre-gl
 ```
 
 ```js
@@ -309,7 +309,7 @@ enableInteraction(maplibregl, map, { details: async ({ name, lng, lat }, signal)
 
 The hosted URLs follow the `main` branch. For a fixed version, or to serve everything yourself:
 
-- **Pin a version** with a CDN copy of a tag: `createStyle({ base: 'https://cdn.jsdelivr.net/gh/nembal/blip@v6.0.0/dist/' })`.
+- **Pin a version** with a CDN copy of a tag: `createStyle({ base: 'https://cdn.jsdelivr.net/gh/nembal/blip@v6.0.1/dist/' })`.
 - **Serve it yourself:** copy `dist/` (at least `fonts/` and `sprites/`) to your server and pass its URL as `base`, e.g. `createStyle({ base: 'https://example.com/maps/blip/' })`. In the browser a path such as `createStyle({ base: '/maps/blip/' })` also works: Blip resolves it against the page, because MapLibre rejects relative sprite URLs. When the style is built on the server (SSR), pass the absolute URL. `dist/` holds the two styles, `fonts/` (glyph PBFs plus the Nunito licence `OFL.txt`), `sprites/` and `icons/` (with `LICENSE.txt`, the Phosphor MIT notice). Copy the licence files along with the glyphs and icons.
 - **Use a static style file:** take `dist/blip-day.json` and change its `glyphs` and `sprite` URLs to your copy.
 - **Other tiles:** pass `tiles` with any TileJSON URL in the OpenMapTiles schema (MapTiler, your own Planetiler build, ...). Blip then drops its OpenFreeMap credit and MapLibre shows the attribution from your provider's TileJSON; if the TileJSON has none, or you need different wording, pass it as `attribution`. Keep the attribution your provider requires.
@@ -325,7 +325,9 @@ The hosted URLs follow the `main` branch. For a fixed version, or to serve every
 
 ## Versions
 
-**6.0.0** is Blip's sixth release, after 0.1 to 0.5, and the first one called stable. The API is the same as 0.5.0, so upgrading is just the version bump. From here on, a breaking change bumps the major number. Tags and notes are on the [releases page](https://github.com/nembal/blip/releases).
+**6.0.0** is Blip's sixth release, after 0.1 to 0.5, and the first one called stable. The API is the same as 0.5.0, so upgrading is just the version bump. From here on, a breaking change bumps the major number.
+
+**6.0.1** fixes two bugs: a player marker restarted after `stop()` no longer keeps the old compass heading, and `createStyle` throws a clear error when `tiles` is not a string. It also tidies the docs and the package metadata. Tags and notes are on the [releases page](https://github.com/nembal/blip/releases).
 
 ## Contributing
 
