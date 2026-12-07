@@ -61,7 +61,7 @@ That is all: the style brings its own tiles (OpenFreeMap), fonts and icon sprite
 Use the package for `createStyle` (palettes, POI modes, 3D buildings, other tiles) and the helpers below. Blip is not on npm yet, and an npm release is coming. Until then, install it from GitHub, pinned to a tag:
 
 ```sh
-npm install github:nembal/blip#v6.0.1 maplibre-gl
+npm install github:nembal/blip#v6.0.2 maplibre-gl
 ```
 
 ```js
@@ -221,9 +221,10 @@ locateButton.addEventListener('click', async () => {
 })
 ```
 
-- `start()` resolves `true` once location is on, and `false` if it fails or `stop()` runs first. Call it from a user tap: iOS only grants compass access inside a gesture.
+- `start()` resolves `true` once location is on, and `false` if it fails or `stop()` runs first. Call it from a user tap: iOS only grants compass access inside a gesture. While location is on, calling it again returns the same answer. After any failure or `stop()`, calling it again tries afresh, so a "Try again" button can call `start()` on the same marker.
 - Geolocation needs HTTPS (or `localhost`); on plain HTTP `start()` resolves `false` with `'insecure'`.
-- `stop()` removes the marker and its listeners (a later `'denied'` error does the same), `recenter()` turns `follow` back on, `getPosition()` returns the last `{ lng, lat, accuracy, heading }` or `null`.
+- `stop()` removes the marker, the accuracy circle and every listener, and resolves a pending `start()` with `false`. A failure before the first fix, or a `'denied'` error at any time, does the same cleanup by itself. After the first fix, a timeout or a lost signal is reported as `'unavailable'` and the marker stays while the browser keeps trying.
+- `recenter()` turns `follow` back on, `getPosition()` returns the last `{ lng, lat, accuracy, heading }` or `null`.
 - Restyle it with CSS custom properties, set on `:root`, the map container or any other ancestor: `--blip-player-fill`, `--blip-player-ink`, `--blip-player-accent`.
 - **A locate button.** `.blip-locate` is a round 48 px icon button. Add `.blip-locate--pill` for a pill with an icon and a text label, at least 48 px tall, which says what it does (the demo uses it):
 
@@ -309,7 +310,7 @@ enableInteraction(maplibregl, map, { details: async ({ name, lng, lat }, signal)
 
 The hosted URLs follow the `main` branch. For a fixed version, or to serve everything yourself:
 
-- **Pin a version** with a CDN copy of a tag: `createStyle({ base: 'https://cdn.jsdelivr.net/gh/nembal/blip@v6.0.1/dist/' })`.
+- **Pin a version** with a CDN copy of a tag: `createStyle({ base: 'https://cdn.jsdelivr.net/gh/nembal/blip@v6.0.2/dist/' })`.
 - **Serve it yourself:** copy `dist/` (at least `fonts/` and `sprites/`) to your server and pass its URL as `base`, e.g. `createStyle({ base: 'https://example.com/maps/blip/' })`. In the browser a path such as `createStyle({ base: '/maps/blip/' })` also works: Blip resolves it against the page, because MapLibre rejects relative sprite URLs. When the style is built on the server (SSR), pass the absolute URL. `dist/` holds the two styles, `fonts/` (glyph PBFs plus the Nunito licence `OFL.txt`), `sprites/` and `icons/` (with `LICENSE.txt`, the Phosphor MIT notice). Copy the licence files along with the glyphs and icons.
 - **Use a static style file:** take `dist/blip-day.json` and change its `glyphs` and `sprite` URLs to your copy.
 - **Other tiles:** pass `tiles` with any TileJSON URL in the OpenMapTiles schema (MapTiler, your own Planetiler build, ...). Blip then drops its OpenFreeMap credit and MapLibre shows the attribution from your provider's TileJSON; if the TileJSON has none, or you need different wording, pass it as `attribution`. Keep the attribution your provider requires.
@@ -327,7 +328,9 @@ The hosted URLs follow the `main` branch. For a fixed version, or to serve every
 
 **6.0.0** is Blip's sixth release, after 0.1 to 0.5, and the first one called stable. The API is the same as 0.5.0, so upgrading is just the version bump. From here on, a breaking change bumps the major number.
 
-**6.0.1** fixes two bugs: a player marker restarted after `stop()` no longer keeps the old compass heading, and `createStyle` throws a clear error when `tiles` is not a string. It also tidies the docs and the package metadata. Tags and notes are on the [releases page](https://github.com/nembal/blip/releases).
+**6.0.1** fixes two bugs: a player marker restarted after `stop()` no longer keeps the old compass heading, and `createStyle` throws a clear error when `tiles` is not a string. It also tidies the docs and the package metadata.
+
+**6.0.2** reworks the player marker's lifecycle. Each `start()` is now its own session, and every way a session ends (`stop()`, a failure, a denial) goes through one cleanup. A marker that failed for any reason can be started again, `stop()` during the iOS compass prompt resolves `start()` at once, and late answers from an old location watch are ignored. The demo has a favicon. Tags and notes are on the [releases page](https://github.com/nembal/blip/releases).
 
 ## Contributing
 
