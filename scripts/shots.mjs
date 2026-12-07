@@ -8,15 +8,15 @@ import { execFileSync } from 'node:child_process'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 
-export const CITIES = [
+const CITIES = [
   { name: 'Bangkok', c: [100.523, 13.744] },
   { name: 'Miami', c: [-80.1918, 25.7743] },
   { name: 'Budapest', c: [19.0465, 47.4979] },
   { name: 'Tokyo', c: [139.7671, 35.6812] },
   { name: 'Hallstatt', c: [13.6493, 47.5622] },
 ]
-export const ZOOMS = [11, 13, 15, 17]
-export const PALETTES = ['day', 'night']
+const ZOOMS = [11, 13, 15, 17]
+const PALETTES = ['day', 'night']
 
 const origin = (process.argv[2] || 'http://localhost:4173').replace(/\/$/, '')
 const outDir = new URL('../shots/', import.meta.url)
@@ -43,7 +43,7 @@ for (const city of CITIES) {
       const settled = ab('eval', WAIT_IDLE) === 'true'
       ab('screenshot', fileURLToPath(new URL(file, outDir)))
       const errors = ab('errors')
-      frames.push({ city: city.name, zoom, palette, file, url, settled, errors })  // empty when the page threw nothing
+      frames.push({ city: city.name, zoom, palette, file, url, settled, errors })
       console.log(`${file}${settled ? '' : '  (tiles still loading)'}${frames.at(-1).errors ? `  errors: ${errors}` : ''}`)
     }
   }

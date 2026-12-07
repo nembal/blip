@@ -1,7 +1,7 @@
 // OpenMapTiles `poi` class (or subclass, which wins when present) → icon name
-// in icons/manifest.json. Classes not listed here are not drawn. Noisy
-// street furniture and small shops (clothes, shoes, massage; bus stops, bins, gates, bollards, benches) is left out on
-// purpose so the map stays calm.
+// in icons/manifest.json. Classes not listed here are not drawn. Noisy street
+// furniture and small shops (clothes, shoes, massage; bus stops, bins, gates,
+// bollards, benches) are left out on purpose so the map stays calm.
 export const POI_ICON = {
   // food and drink
   restaurant: 'restaurant',
