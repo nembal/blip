@@ -4,9 +4,11 @@ Blip's own code, styles and palettes are released under the MIT License (see
 `LICENSE`). The badge frame artwork (the rounded, outlined tile behind every
 icon) is Blip's own and is dedicated to the public domain under CC0 1.0
 (https://creativecommons.org/publicdomain/zero/1.0/). The hand-made icon glyphs
-in `icons/glyphs/` (today: `stupa`) are Blip's original work, under Blip's MIT
-License like the code. Everything below is
-third-party work that Blip ships or depends on, with its own licence.
+in `icons/glyphs/` (today: `stupa`) are Blip's original work, under the same
+MIT License as the code.
+
+Everything below is third-party work that Blip ships or depends on, each with
+its own licence.
 
 | Part | Where | Source | Licence |
 |------|-------|--------|---------|
@@ -58,7 +60,7 @@ SOFTWARE.
 
 The label glyphs in `dist/fonts/` are generated from the Nunito typeface
 (https://github.com/googlefonts/nunito), used under the SIL Open Font License 1.1.
-The static Black and Bold instances were cut from the upstream variable fonts. The
+The static Black, Bold and Bold Italic instances were cut from the upstream variable fonts. The
 full licence is in `fonts/OFL.txt` and `dist/fonts/OFL.txt`.
 
 ```
@@ -121,4 +123,5 @@ https://github.com/maplibre/maplibre-gl-js/blob/main/LICENSE.txt
 The sprite sheets are rendered with sharp (Apache-2.0); the glyph PBFs were cut
 with fonttools (MIT) and `build_pbf_glyphs` (BSD-3-Clause); styles are checked
 with `@maplibre/maplibre-gl-style-spec` (ISC). None of them is part of the
-published files.
+published files. The sprite and icon files contain only Phosphor glyphs, Blip's
+own glyphs and Blip's own frame artwork.
