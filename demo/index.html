@@ -26,58 +26,155 @@
 <link rel="stylesheet" href="../src/player-marker.css">
 <link rel="stylesheet" href="../src/interact.css">
 <style>
-  :root { --panel: #2a1830; --panel-2: #6d3f73; --ink: #ffffff; --soft: #e7d6ea; }
+  /* One set of tokens for all of the page's chrome: plum panels with a hard
+     shadow, like the tap cards (src/interact.css). At night the frame turns a
+     light lavender, the same as the cards' night edge, so nothing melts into
+     the dark map. */
+  :root {
+    --panel: #2a1830; --panel-2: #6d3f73; --panel-3: #7d4a84; --ink: #ffffff; --soft: #e7d6ea;
+    --cream: #fff3d6; --accent: #ffd24a; --shade: #14181c; --pink: #ff3d9a;
+    --rim: #14181c; --lift: 0 3px 0 rgba(20, 12, 24, 0.55);
+    --gap: 12px; --r: 18px;
+  }
+  body[data-palette="night"] { --rim: #b79ad6; --lift: 0 3px 0 rgba(4, 3, 10, 0.7); }
   * { box-sizing: border-box; }
   html, body, #map { height: 100%; margin: 0; }
-  body { font: 14px/1.3 system-ui, sans-serif; background: #aab4bb; color: var(--ink); }
-  button, select { font: inherit; }
-  .panel { position: absolute; left: 12px; top: 12px; display: flex; flex-wrap: wrap; align-items: center; gap: 6px;
-           max-width: calc(100% - 80px); padding: 6px; border-radius: 18px; background: var(--panel); }
-  .panel strong { padding: 0 8px; font-weight: 900; letter-spacing: 0.04em; }
-  .panel select, .panel button { border: 0; border-radius: 999px; padding: 6px 12px; color: var(--ink);
-                                 background: var(--panel-2); cursor: pointer; font-weight: 600; }
-  .panel button[aria-pressed="true"] { background: #fff; color: var(--panel); }
-  .bar { position: absolute; right: 16px; bottom: 36px; display: flex; gap: 4px; padding: 4px;
-         border-radius: 999px; background: var(--panel-2); }
-  .bar button { min-height: 40px; border: 0; border-radius: 999px; padding: 8px 16px; font-weight: 600;
-                color: #fff; background: transparent; cursor: pointer; }
-  .bar button[aria-pressed="true"] { background: #fff; color: var(--panel); }
-  /* The locate pill (.blip-locate--pill from player-marker.css) in the Day/Night bar's colours, above it. */
-  .locate { position: absolute; right: 16px; bottom: 96px; min-height: 48px; border: 0;
-            background: var(--panel-2); color: #fff; font-weight: 600; }
-  .locate:hover { background: #7d4a84; }
-  .locate[data-state="following"] { background: #fff; color: var(--panel); }
+  body { font: 14px/1.3 system-ui, sans-serif; background: var(--panel); color: var(--ink); overflow: hidden; }
+  button, select, input { font: inherit; }
+  :focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+  .chip { border: 2px solid var(--rim); border-radius: var(--r); background: var(--panel); box-shadow: var(--lift); }
+  .pill { min-height: 36px; border: 0; border-radius: 999px; padding: 6px 12px; color: var(--ink);
+          background: var(--panel-2); cursor: pointer; font-weight: 700; }
+  .pill:hover { background: var(--panel-3); }
+  .pill[aria-pressed="true"], .pill[aria-expanded="true"] { background: var(--cream); color: var(--panel); }
+  .x { flex: none; width: 36px; height: 36px; border: 0; border-radius: 50%; padding: 0; background: transparent;
+       color: var(--soft); font-size: 20px; line-height: 1; cursor: pointer; }
+  .x:hover { background: var(--panel-2); color: #fff; }
+
+  /* Top left: who this is and what to do with it, the map options, and (on
+     phones) the hint. One column, so nothing needs measuring to stay apart. */
+  .top { position: absolute; left: var(--gap); top: var(--gap); z-index: 2; display: flex; flex-direction: column;
+         align-items: flex-start; gap: 8px; max-width: calc(100% - 64px); pointer-events: none; }
+  .top > * { pointer-events: auto; }
+  .panel { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 6px; }
+  .brand { display: flex; align-items: center; gap: 8px; min-width: 0; padding-left: 4px; }
+  .brand img { flex: none; width: 28px; height: 28px; }
+  .brand p { margin: 0; min-width: 0; line-height: 1.15; }
+  .brand strong { font-size: 16px; font-weight: 900; letter-spacing: 0.02em; }
+  .brand span { color: var(--soft); font-size: 13px; font-weight: 600; }
+  .cta { flex: none; min-height: 36px; border: 2px solid var(--shade); border-radius: 999px; padding: 4px 14px;
+         background: var(--accent); color: var(--shade); font-weight: 900; cursor: pointer; box-shadow: 0 2px 0 var(--shade); }
+  .cta:hover { background: #ffdc6e; }
+  .cta[aria-expanded="true"] { background: var(--cream); }
+  .controls { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+  .controls select { appearance: none; padding-right: 26px;
+    background: var(--panel-2) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23fff' stroke-width='1.6' stroke-linecap='round'/%3E%3C/svg%3E") no-repeat right 10px center / 10px 6px; }
+  .controls select:hover { background-color: var(--panel-3); }
+  /* Phones: the toolbar takes the full width and the zoom buttons move to the
+     bottom left, which is free there (pinch zooms too). Smaller pills, so the
+     options fit one row under the name. */
+  @media (max-width: 600px) {
+    .top { right: var(--gap); max-width: none; }
+    .panel { gap: 6px; }
+    .brand { width: 100%; }
+    .brand p { flex: 1; }
+    .brand span { font-size: 12px; }
+    .controls { display: grid; grid-template-columns: minmax(0, 1fr) auto auto auto; gap: 5px; width: 100%; }
+    .controls select { min-width: 0; text-overflow: ellipsis; }
+    #city { width: 100%; }
+    .pill { min-height: 34px; padding: 5px 10px; font-size: 13px; }
+    .controls select { padding-right: 22px; background-position: right 8px center; }
+    .sheet { width: 100%; }
+    .hint { max-width: none; font-size: 12.5px; }
+    .maplibregl-ctrl-top-right { top: auto; right: auto; left: 0; bottom: 56px; }
+  }
+  /* Wide screens: one row, brand | options. */
+  @media (min-width: 900px) { .panel { flex-wrap: nowrap; } .controls { padding-left: 10px; border-left: 2px solid var(--panel-2); } }
+
+  /* "Use it": a compact panel under the toolbar. Closed until asked for. */
+  .sheet { width: min(480px, 100%); max-height: calc(100dvh - 150px); overflow: auto; padding: 4px 14px 14px; }
+  .sheet[hidden] { display: none; }
+  .sheet header { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-right: -8px; }
+  .sheet h2 { margin: 8px 0 0; font-size: 16px; font-weight: 900; color: var(--cream); }
+  .sheet .lede { margin: 2px 0 10px; color: var(--soft); font-size: 13px; }
+  .field { margin-top: 10px; }
+  .field-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 4px;
+                font-size: 11.5px; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; color: var(--soft); }
+  .copy { min-height: 30px; border: 0; border-radius: 999px; padding: 2px 12px; background: var(--panel-2); color: #fff;
+          font-size: 12.5px; font-weight: 800; cursor: pointer; }
+  .copy:hover { background: var(--panel-3); }
+  .copy[data-done] { background: var(--accent); color: var(--shade); }
+  .sheet pre { margin: 0; padding: 10px 12px; border-radius: 12px; background: #1b0f20; color: #f6eaf8; overflow-x: auto;
+               font: 12.5px/1.45 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+  .sheet .note { margin: 6px 0 0; color: var(--soft); font-size: 12px; }
+  .sheet .note code { color: #fff; }
+  .links { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+  .links a { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 4px 14px; border-radius: 999px;
+             background: var(--panel-2); color: #fff; font-weight: 800; text-decoration: none; }
+  .links a:hover { background: var(--panel-3); }
+  .links a.primary { background: var(--cream); color: var(--panel); }
+  .links small { color: var(--soft); align-self: center; font-size: 12px; }
+
+  /* The hint: how to use the map, in the words of the device in hand. It
+     stays until the first card or pin (or ×), so a pan does not take it. */
+  .hint { display: flex; align-items: center; gap: 4px; max-width: 520px; padding: 6px 4px 6px 14px;
+          color: var(--soft); font-size: 13px; font-weight: 600; animation: rise 260ms ease-out both; }
+  .hint[hidden] { display: none; }
+  .hint b { color: #fff; font-weight: 800; }
+  .hint small { display: block; margin-top: 2px; font-size: 11.5px; font-weight: 500; opacity: 0.85; }
+  @media (min-width: 601px) { .hint { position: fixed; left: var(--gap); bottom: 30px; max-width: min(580px, calc(100% - 220px)); } }
+  @media (max-width: 600px) { .top:has(.sheet:not([hidden])) .hint { display: none; } }
+
+  /* Bottom right: locate, toast, Day/Night. */
+  .bar { position: absolute; right: 16px; bottom: 36px; display: flex; gap: 4px; padding: 4px; border-radius: 999px; background: var(--panel-2); }
+  .bar button { min-height: 40px; border: 0; border-radius: 999px; padding: 8px 16px; font-weight: 700; color: #fff; background: transparent; cursor: pointer; }
+  .bar button[aria-pressed="true"] { background: var(--cream); color: var(--panel); }
+  /* The locate pill (.blip-locate--pill from player-marker.css) in the chrome's colours, above the bar. */
+  .locate { position: absolute; right: 16px; bottom: 98px; min-height: 48px; background: var(--panel-2); color: #fff; font-weight: 700; }
+  .locate:hover { background: var(--panel-3); }
+  .locate[data-state="following"] { background: var(--cream); color: var(--panel); }
   .locate[data-state="waiting"] svg { animation: locate-spin 1.2s linear infinite; }
   @keyframes locate-spin { to { transform: rotate(360deg); } }
-  @media (prefers-reduced-motion: reduce) { .locate[data-state="waiting"] svg { animation: none; } }
-  /* Location errors: a small toast just above the pill. The live region stays in the page; only its box comes and goes. */
-  .toast { position: absolute; right: 16px; bottom: 156px; max-width: min(300px, calc(100% - 32px)); }
-  .toast__box { display: flex; align-items: center; gap: 4px; padding: 6px 4px 6px 14px; border-radius: 16px;
-                background: var(--panel); color: #fff; font-size: 13px; font-weight: 600; line-height: 1.3;
-                box-shadow: 0 3px 0 rgba(20, 12, 24, 0.5); }
-  .toast__box button { flex: none; width: 32px; height: 32px; border: 0; border-radius: 50%; padding: 0;
-                       background: transparent; color: var(--soft); font-size: 18px; line-height: 1; cursor: pointer; }
-  .toast__box button:hover { background: var(--panel-2); color: #fff; }
+  /* Location errors: a toast above the pill. The live region stays; only its box comes and goes. */
+  .toast { position: absolute; right: 16px; bottom: 160px; max-width: min(320px, calc(100% - 32px)); }
+  .toast__box { display: flex; align-items: center; gap: 4px; padding: 8px 4px 8px 14px; color: #fff; font-size: 13px; font-weight: 600; line-height: 1.35; }
   /* The attribution wraps to two lines on phones: keep the controls above it. */
-  @media (max-width: 600px) { .bar { bottom: 56px; } .locate { bottom: 116px; } .toast { bottom: 176px; } }
-  .hint { position: absolute; left: 12px; bottom: 28px; display: flex; align-items: center; gap: 4px;
-          max-width: calc(100% - 200px); padding: 6px 4px 6px 14px; border-radius: 18px;
-          background: var(--panel); color: var(--soft); font-size: 13px; font-weight: 600; }
-  .hint button { flex: none; width: 32px; height: 32px; border: 0; border-radius: 50%; padding: 0;
-                 background: transparent; color: var(--soft); font-size: 18px; line-height: 1; cursor: pointer; }
-  .hint button:hover { background: var(--panel-2); color: #fff; }
-  .hint[hidden] { display: none; }
-  .hint__privacy { display: block; margin-top: 2px; font-size: 11.5px; font-weight: 500; opacity: 0.85; }
-  /* Phones: under the toolbar, where it has the full width (its top is set from the toolbar's height). */
-  @media (max-width: 600px) { .hint { bottom: auto; top: 112px; max-width: calc(100% - 64px); font-size: 12.5px; } }
-  body.no-ui .panel, body.no-ui .bar, body.no-ui .locate, body.no-ui .toast, body.no-ui .hint, body.no-ui .maplibregl-ctrl-top-right { display: none; }
-  dialog { width: min(760px, calc(100% - 32px)); max-height: calc(100% - 48px); border: 0; border-radius: 18px;
-           padding: 0; background: var(--panel); color: var(--ink); }
+  @media (max-width: 600px) { .bar { bottom: 56px; } .locate { bottom: 118px; } .toast { bottom: 180px; } }
+
+  /* Fast travel: a jump to another city covers the map until its tiles are in,
+     then lifts and the camera settles in. The same screen covers the first load,
+     so the map is never seen empty. */
+  .travel { position: absolute; inset: 0; z-index: 1; display: grid; place-items: center;
+            background: radial-gradient(circle at 50% 42%, #4a2a52 0, var(--panel) 62%);
+            transition: opacity 260ms ease, visibility 0s linear 0s; animation: failsafe 0s linear 15s forwards; }
+  .travel.gone { opacity: 0; visibility: hidden; transition: opacity 320ms ease, visibility 0s linear 320ms; }
+  .travel.gone, .travel.on { animation: none; }
+  .travel__card { display: grid; justify-items: center; gap: 6px; text-align: center; }
+  .travel__card img { width: 56px; height: 56px; animation: ping 1.1s ease-in-out infinite alternate; }
+  .travel__kicker { margin: 8px 0 0; color: var(--soft); font-size: 12px; font-weight: 800; letter-spacing: 0.14em; text-transform: uppercase; }
+  .travel__to { margin: 0; font-size: 30px; font-weight: 900; color: var(--cream); }
+  .travel__bar { position: relative; width: 160px; height: 8px; margin-top: 6px; overflow: hidden; border: 2px solid var(--shade);
+                 border-radius: 999px; background: var(--panel-2); }
+  .travel__bar span { position: absolute; inset: 0 auto 0 0; width: 40%; border-radius: 999px; background: var(--pink); animation: slide 1.1s ease-in-out infinite; }
+  @keyframes slide { from { left: -40%; } to { left: 100%; } }
+  @keyframes ping { from { transform: scale(0.92); } to { transform: scale(1.06); } }
+  @keyframes rise { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+  @keyframes failsafe { to { opacity: 0; visibility: hidden; } }
+  @media (prefers-reduced-motion: reduce) {
+    .locate[data-state="waiting"] svg, .travel__card img, .travel__bar span, .hint { animation: none; }
+    .travel, .travel.gone { transition: none; }
+  }
+
+  body.no-ui .top, body.no-ui .bar, body.no-ui .locate, body.no-ui .toast, body.no-ui .hint, body.no-ui .travel,
+  body.no-ui .maplibregl-ctrl-top-right { display: none; }
+
+  /* The legend of every badge. */
+  dialog { width: min(760px, calc(100% - 32px)); max-height: calc(100% - 48px); padding: 0; color: var(--ink); }
   dialog::backdrop { background: rgba(20, 12, 24, 0.55); }
-  dialog header { position: sticky; top: 0; display: flex; justify-content: space-between; align-items: center;
+  dialog header { position: sticky; top: 0; display: flex; justify-content: space-between; align-items: center; gap: 12px;
                   padding: 14px 18px; background: var(--panel); }
   dialog header h2 { margin: 0; font-size: 18px; }
-  dialog header button { border: 0; border-radius: 999px; padding: 6px 12px; background: var(--panel-2); color: #fff; cursor: pointer; }
+  dialog header p { margin: 2px 0 0; color: var(--soft); font-size: 13px; }
   .gallery { padding: 0 18px 18px; }
   .gallery h3 { margin: 16px 0 8px; font-size: 13px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--soft); }
   .gallery ul { display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 8px; margin: 0; padding: 0; list-style: none; }
@@ -90,43 +187,83 @@
 <body>
 <div id="map"></div>
 
-<div class="panel" role="toolbar" aria-label="Map options">
-  <strong>BLIP</strong>
-  <select id="city" aria-label="Jump to a city">
-    <option value="">City…</option>
-    <option value="100.523,13.744,14">Bangkok</option>
-    <option value="-80.1918,25.7743,14">Miami</option>
-    <option value="19.0465,47.4979,14">Budapest</option>
-    <option value="139.7671,35.6812,14">Tokyo</option>
-    <option value="13.6493,47.5622,15">Hallstatt</option>
-  </select>
-  <select id="pois" aria-label="POI badges">
-    <option value="none">POIs: none</option>
-    <option value="transit">POIs: transit</option>
-    <option value="all">POIs: all</option>
-  </select>
-  <button id="three-d" aria-pressed="false">3D</button>
-  <button id="icons-open">Icons</button>
+<div class="travel" id="travel" role="status" aria-live="polite">
+  <div class="travel__card">
+    <img src="favicon.svg" alt="">
+    <p class="travel__kicker" id="travel-kicker">Loading the map</p>
+    <p class="travel__to" id="travel-to">Blip</p>
+    <div class="travel__bar" aria-hidden="true"><span></span></div>
+  </div>
 </div>
 
-<button class="blip-locate blip-locate--pill locate" data-state="idle" aria-pressed="false">
+<div class="top">
+  <div class="panel chip" role="toolbar" aria-label="Map options">
+    <div class="brand">
+      <img src="favicon.svg" alt="">
+      <p><strong>Blip</strong> <span>an open-world game-map style for MapLibre</span></p>
+      <button class="cta" id="use-open" aria-expanded="false" aria-controls="use">Use it</button>
+    </div>
+    <div class="controls">
+      <select class="pill" id="city" aria-label="Fast travel to a city">
+        <option value="" disabled>Travel to…</option>
+        <option value="100.4935,13.7455,15.6">Bangkok</option>
+        <option value="-80.1918,25.7743,15.6">Miami</option>
+        <option value="19.0505,47.4960,15.6">Budapest</option>
+        <option value="139.7671,35.6812,15.6">Tokyo</option>
+        <option value="13.6493,47.5622,16">Hallstatt</option>
+      </select>
+      <select class="pill" id="pois" aria-label="Which badges the map shows">
+        <option value="all">All badges</option>
+        <option value="transit">Transit only</option>
+        <option value="none">No badges</option>
+      </select>
+      <button class="pill" id="three-d" aria-pressed="false" title="Tilt the map and raise the buildings">3D</button>
+      <button class="pill" id="icons-open" aria-haspopup="dialog" title="What every badge means">Legend</button>
+    </div>
+  </div>
+
+  <section class="sheet chip" id="use" aria-labelledby="use-title" hidden>
+    <header><h2 id="use-title">Put Blip on your map</h2><button class="x" id="use-close" aria-label="Close" title="Close">×</button></header>
+    <p class="lede">A style for MapLibre GL JS. Free OpenFreeMap tiles, no API key, MIT licence.</p>
+    <div class="field">
+      <div class="field-head"><label for="style-url">Style URL · <span id="url-theme">day</span></label><button class="copy" data-copy="style-url">Copy</button></div>
+      <pre><code id="style-url"></code></pre>
+      <p class="note" id="url-note" hidden>The hosted style shows transit badges only, with flat buildings. For what you see here, use <code>createStyle</code> as below.</p>
+    </div>
+    <div class="field">
+      <div class="field-head"><span>This view, in code</span><button class="copy" data-copy="snippet">Copy</button></div>
+      <pre><code id="snippet"></code></pre>
+    </div>
+    <div class="field">
+      <div class="field-head"><span>Install</span><button class="copy" data-copy="install">Copy</button></div>
+      <pre><code id="install"></code></pre>
+    </div>
+    <nav class="links" aria-label="Blip on GitHub">
+      <a class="primary" href="https://github.com/nembal/blip" target="_blank" rel="noopener">GitHub</a>
+      <a href="https://github.com/nembal/blip#readme" target="_blank" rel="noopener">Docs</a>
+      <small id="version"></small>
+    </nav>
+  </section>
+
+  <div class="hint chip" id="hint" role="note" hidden>
+    <span><span id="hint-text"></span>
+      <small>Tapped places are looked up on OpenStreetMap and Wikipedia.</small></span>
+    <button class="x" id="hint-close" aria-label="Dismiss hint" title="Dismiss">×</button>
+  </div>
+</div>
+
+<button class="blip-locate blip-locate--pill locate chip" data-state="idle" aria-pressed="false">
   <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="5"/><path d="M12 1v5M12 18v5M1 12h5M18 12h5"/></svg>
   <span class="locate__label">Locate me</span>
 </button>
 <div class="toast" id="locate-toast" role="status" aria-live="polite"></div>
-<div class="bar">
+<div class="bar chip" role="group" aria-label="Map theme">
   <button data-style="day" aria-pressed="true">Day</button>
   <button data-style="night" aria-pressed="false">Night</button>
 </div>
 
-<div class="hint" id="hint" role="note">
-  <span><span id="hint-text">Hover for names · click for details · right-click to drop a pin · Locate me to see yourself</span>
-    <small class="hint__privacy">Tapping a place looks it up on OpenStreetMap (Overpass) and Wikipedia.</small></span>
-  <button id="hint-close" aria-label="Dismiss hint" title="Dismiss">×</button>
-</div>
-
-<dialog id="icons" aria-labelledby="icons-title">
-  <header><h2 id="icons-title">Blip badges</h2><button id="icons-close">Close</button></header>
+<dialog class="chip" id="icons" aria-labelledby="icons-title">
+  <header><div><h2 id="icons-title">Badge legend</h2><p>Each colour is a family: food, drink, coffee, sights, shops…</p></div><button class="pill" id="icons-close">Close</button></header>
   <div class="gallery" id="gallery"><p>Loading…</p></div>
 </dialog>
 
@@ -135,49 +272,113 @@
   import { createStyle } from '../src/index.mjs'
   import { createPlayerMarker } from '../src/player-marker.mjs'
   import { enableInteraction } from '../src/interact.mjs'
-  import { highlightLayers, firstLabelLayerId } from '../src/overlays.mjs'
+  import { highlightLayers, firstLabelLayerId, keepOverlays } from '../src/overlays.mjs'
   import { sketch } from '../src/sketch.mjs'
+  import { VERSION } from '../src/details.mjs'
   import { FAMILIES } from '../icons/families.mjs'
 
   // Query parameters, so a link (or the screenshot script) can open any view:
   //   ?style=day|night     palette (default day)
-  //   ?c=lng,lat&z=13      camera (without c the position lives in the URL hash)
-  //   ?pois=none|transit|all  POI badges (default transit)
+  //   ?c=lng,lat&z=15.6    camera (without c the position lives in the URL hash)
+  //   ?pois=none|transit|all  POI badges (default all)
   //   ?3d=1&pitch=55       buildings3d and a tilted camera
   //   ?highlights=1        adds demo/sample-highlights.geojson, hand-drawn (sketch()): a glowing street and two
   //                        tinted areas that light up on hover; Wat Pho's card has a note and the stupa badge
-  //   ?gallery=1           opens the icon gallery
-  //   ?ui=0                hides the controls (clean screenshots)
+  //   ?gallery=1           opens the badge legend
+  //   ?ui=0                hides the controls and the loading screen (clean screenshots)
   //   ?overpass=URL        another Overpass API instance for card details (default overpass-api.de)
   //   ?fakegeo=lng,lat,heading[,delayMs]  test-only: fakes geolocation and a compass for the player marker
   //   ?fakegeo=denied|unavailable          test-only: fakes a location error
   const q = new URLSearchParams(location.search)
   const state = {
     palette: q.get('style') === 'night' ? 'night' : 'day',
-    pois: ['none', 'transit', 'all'].includes(q.get('pois')) ? q.get('pois') : 'transit',
+    // All badges by default: food, sights, shops and the rest are what the style is about.
+    pois: ['none', 'transit', 'all'].includes(q.get('pois')) ? q.get('pois') : 'all',
     threeD: q.get('3d') === '1',
   }
-  if (q.get('ui') === '0') document.body.classList.add('no-ui')
+  const noUi = q.get('ui') === '0'
+  if (noUi) document.body.classList.add('no-ui')
+  const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches
 
   // Built at runtime with base pointing at this repo's dist/, so fonts and the
   // sprite come from the same place as the page (localhost or GitHub Pages).
   const base = new URL('../dist/', location.href).href
   const styleNow = () => createStyle({ palette: state.palette, base, pois: state.pois, buildings3d: state.threeD })
 
-  const center = (q.get('c') || '100.5018,13.7563').split(',').map(Number)
+  // Cities for the picker, read from its options: "lng,lat,zoom".
+  const citySelect = document.getElementById('city')
+  const CITIES = [...citySelect.options].filter((o) => o.value).map((o) => {
+    const [lng, lat, zoom] = o.value.split(',').map(Number)
+    return { name: o.textContent, value: o.value, lng, lat, zoom }
+  })
+
+  // Start in Bangkok's old town by the river, close enough for the badges.
+  const center = (q.get('c') || `${CITIES[0].lng},${CITIES[0].lat}`).split(',').map(Number)
   const map = new maplibregl.Map({
     container: 'map',
     style: styleNow(),
     pitch: state.threeD ? Number(q.get('pitch') || 55) : 0,
     center,
-    zoom: Number(q.get('z') || 12.5),
+    zoom: Number(q.get('z') || CITIES[0].zoom),
     hash: !q.has('c'),
   })
   map.addControl(new maplibregl.NavigationControl(), 'top-right')
 
-  // Any option change rebuilds the style. diff: false forces a full reload so
-  // 'style.load' fires again and the overlays below are re-added.
-  const restyle = () => map.setStyle(styleNow(), { diff: false })
+  // Option changes go through MapLibre's style diff: only the layers that
+  // change are touched and the loaded tiles stay, so Day/Night, badges and 3D
+  // switch at once. keepOverlays carries the highlight layers across.
+  const restyle = () => map.setStyle(styleNow(), { transformStyle: keepOverlays })
+
+  // --- the loading screen: first load and fast travel ---
+  const travel = document.getElementById('travel')
+  const travelTo = document.getElementById('travel-to')
+  const travelKicker = document.getElementById('travel-kicker')
+  const cityNear = (lng, lat, zoom) => CITIES.find((c) => zoom >= 9 && Math.abs(c.lng - lng) < 0.3 && Math.abs(c.lat - lat) < 0.3)
+  const curtain = (on, kicker, place) => {
+    if (on) { travelKicker.textContent = kicker; travelTo.textContent = place }
+    travel.classList.toggle('on', on)
+    travel.classList.toggle('gone', !on)
+  }
+  // Resolves on the map's next idle (everything in view drawn), or after ms.
+  const settled = (ms) => new Promise((done) => {
+    const t = setTimeout(done, ms)
+    map.once('idle', () => { clearTimeout(t); done() })
+  })
+  const hint = document.getElementById('hint')
+  let hintWanted = true
+  const showHint = () => { if (hintWanted && !noUi) hint.hidden = false }
+  if (noUi) travel.remove()
+  else {
+    const here = cityNear(center[0], center[1], 12)
+    curtain(true, 'Loading the map', here ? here.name : 'Blip')
+    map.once('load', async () => { await settled(12000); curtain(false); showHint() })
+  }
+
+  // The picker shows where you are: the city in view, else "Travel to…".
+  const syncCity = () => {
+    const c = map.getCenter()
+    citySelect.value = cityNear(c.lng, c.lat, map.getZoom())?.value ?? ''
+  }
+  map.on('moveend', syncCity)
+  syncCity()
+
+  // Fast travel. A long flyTo crosses the world faster than tiles load and
+  // shows an empty map for seconds, so the jump happens under the loading
+  // screen, a little zoomed out, and the camera settles in once the tiles are drawn.
+  let trip = 0
+  citySelect.addEventListener('change', async () => {
+    const city = CITIES.find((c) => c.value === citySelect.value)
+    if (!city) return
+    const id = ++trip
+    curtain(true, 'Fast travel', city.name)
+    if (!reduceMotion) await new Promise((r) => setTimeout(r, 200))
+    if (id !== trip) return
+    map.jumpTo({ center: [city.lng, city.lat], zoom: reduceMotion ? city.zoom : city.zoom - 0.7, bearing: 0 })
+    await settled(10000)
+    if (id !== trip) return
+    curtain(false)
+    if (!reduceMotion) map.easeTo({ zoom: city.zoom, duration: 1200 })
+  })
 
   const dayNight = document.querySelectorAll('.bar button')
   const threeDButton = document.getElementById('three-d')
@@ -186,6 +387,8 @@
     dayNight.forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.style === state.palette)))
     threeDButton.setAttribute('aria-pressed', String(state.threeD))
     poisSelect.value = state.pois
+    document.body.dataset.palette = state.palette
+    renderUse()
   }
   dayNight.forEach((b) => b.addEventListener('click', () => { state.palette = b.dataset.style; restyle(); sync() }))
   poisSelect.addEventListener('change', () => { state.pois = poisSelect.value; restyle(); sync() })
@@ -195,18 +398,79 @@
     map.easeTo({ pitch: state.threeD ? 55 : 0 })
     sync()
   })
-  document.getElementById('city').addEventListener('change', (e) => {
-    if (!e.target.value) return
-    const [lng, lat, zoom] = e.target.value.split(',').map(Number)
-    map.flyTo({ center: [lng, lat], zoom })
-    e.target.value = ''
-  })
+
+  // --- "Use it": the style URL for this theme, this view as code, the install line ---
+  const useSheet = document.getElementById('use')
+  const useOpen = document.getElementById('use-open')
+  const STYLE_URL = (palette) => `https://nembal.github.io/blip/dist/blip-${palette}.json`
+  const INSTALL = `npm install github:nembal/blip#v${VERSION} maplibre-gl`
+  const round = (n, d) => Number(n.toFixed(d))
+  function snippet() {
+    const c = map.getCenter().wrap()
+    // The hosted JSON files are createStyle() with the defaults: transit badges, flat buildings.
+    const hosted = state.pois === 'transit' && !state.threeD
+    const opts = [
+      state.palette === 'night' ? "palette: 'night'" : '',
+      state.pois !== 'transit' ? `pois: '${state.pois}'` : '',
+      state.threeD ? 'buildings3d: true' : '',
+    ].filter(Boolean).join(', ')
+    return [
+      "import * as maplibregl from 'maplibre-gl'",
+      ...(hosted ? [] : ["import { createStyle } from 'blip-map-style'"]),
+      '',
+      'new maplibregl.Map({',
+      "  container: 'map',",
+      hosted ? `  style: '${STYLE_URL(state.palette)}',` : `  style: createStyle({ ${opts} }),`,
+      `  center: [${round(c.lng, 4)}, ${round(c.lat, 4)}],`,
+      `  zoom: ${round(map.getZoom(), 1)},`,
+      ...(state.threeD ? [`  pitch: ${Math.round(map.getPitch())},`] : []),
+      '})',
+    ].join('\n')
+  }
+  function renderUse() {
+    if (useSheet.hidden) return
+    document.getElementById('style-url').textContent = STYLE_URL(state.palette)
+    document.getElementById('url-theme').textContent = state.palette
+    document.getElementById('url-note').hidden = state.pois === 'transit' && !state.threeD
+    document.getElementById('snippet').textContent = snippet()
+  }
+  document.getElementById('install').textContent = INSTALL
+  document.getElementById('version').textContent = `v${VERSION} · MIT`
+  const setUse = (open) => {
+    useSheet.hidden = !open
+    useOpen.setAttribute('aria-expanded', String(open))
+    if (open) { renderUse(); document.getElementById('use-close').focus() } else if (useSheet.contains(document.activeElement)) useOpen.focus()
+  }
+  useOpen.addEventListener('click', () => setUse(useSheet.hidden))
+  document.getElementById('use-close').addEventListener('click', () => setUse(false))
+  useSheet.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.preventDefault(); setUse(false) } })
+  map.on('moveend', renderUse)
+  // Copy buttons: the clipboard API, or a selection and execCommand where it is missing.
+  async function copyText(text) {
+    try { await navigator.clipboard.writeText(text); return true } catch { /* fall back below */ }
+    const area = Object.assign(document.createElement('textarea'), { value: text })
+    area.style.cssText = 'position:fixed;opacity:0'
+    document.body.append(area); area.select()
+    let ok = false
+    try { ok = document.execCommand('copy') } catch { ok = false }
+    area.remove()
+    return ok
+  }
+  for (const button of document.querySelectorAll('[data-copy]')) {
+    button.addEventListener('click', async () => {
+      const ok = await copyText(document.getElementById(button.dataset.copy).textContent)
+      button.textContent = ok ? 'Copied' : 'Select and copy'
+      if (ok) button.dataset.done = ''
+      setTimeout(() => { button.textContent = 'Copy'; delete button.dataset.done }, 1600)
+    })
+  }
   sync()
 
-  // setStyle drops user sources and layers, so add them again on every style.load.
-  // The outlines go through sketch() once; its wobble is seeded by each feature's
-  // id, so they look the same on every load. promoteId lets hover and selected
-  // feature-state find the features by properties.id.
+  // setStyle drops user sources and layers unless they are carried over
+  // (keepOverlays above), so they are also added on style.load if missing.
+  // The outlines go through sketch() once; its wobble is seeded by each
+  // feature's id, so they look the same on every load. promoteId lets hover
+  // and selected feature-state find the features by properties.id.
   if (q.get('highlights') === '1') {
     // A second, reseeded pass feeds the trace layers, so the edge looks inked twice by hand.
     const data = fetch(new URL('./sample-highlights.geojson', location.href)).then((r) => r.json())
@@ -221,50 +485,46 @@
   }
 
   // Tap and pins. Layer-scoped handlers are kept by the map, not the style, so
-  // they keep working after setStyle (Day/Night, POIs, 3D) without re-enabling.
+  // they keep working after setStyle (Day/Night, badges, 3D) without re-enabling.
   // Badges come first: when a badge sits on a highlight, the badge card wins.
-  // The hint goes away by itself once it has been followed: the first card, pin or drag.
-  const hint = document.getElementById('hint')
-  const hideHint = () => { hint.hidden = true }
-  const phone = matchMedia('(max-width: 600px)').matches
+  // The hint says how in the words of the device in hand: touch words when the
+  // main pointer is a finger (a long-press drops a pin there), mouse words otherwise.
+  const touch = matchMedia('(pointer: coarse)').matches
+  document.getElementById('hint-text').innerHTML = touch
+    ? '<b>Tap</b> a badge for details · <b>long-press</b> to drop a pin · <b>two-finger drag</b> to tilt'
+    : '<b>Hover</b> a badge for its name · <b>click</b> it for details · <b>right-click</b> to drop a pin'
+  const HINT_KEY = 'blip-demo-hint-dismissed'
+  const hideHint = () => { hintWanted = false; hint.hidden = true }
+  try { if (localStorage.getItem(HINT_KEY)) hideHint() } catch { /* storage blocked: keep the hint */ }
+  document.getElementById('hint-close').addEventListener('click', () => {
+    hideHint()
+    try { localStorage.setItem(HINT_KEY, '1') } catch { /* fine: it only stays hidden for this visit */ }
+  })
   // cardPadding keeps cards clear of the toolbar (top), the zoom buttons (top
   // right) and the locate pill and Day/Night bar (bottom right): near them the
   // card flips to the other side, or the map pans a little. Measured from the
   // controls, so it follows the CSS above; the fallback is the 390 x 844 layout.
   const gap = 12
+  const phone = matchMedia('(max-width: 600px)').matches
   const measured = () => {
     const box = document.getElementById('map').getBoundingClientRect()
     const panel = document.querySelector('.panel').getBoundingClientRect()
     const low = Math.min(...['.locate', '.bar'].map((s) => document.querySelector(s).getBoundingClientRect().top))
     if (!box.height || !panel.height || !Number.isFinite(low)) return null
-    return { top: Math.round(panel.bottom - box.top + gap), right: 76, bottom: Math.round(box.bottom - low + gap), left: gap }
+    return { top: Math.round(panel.bottom - box.top + gap), right: phone ? gap : 76, bottom: Math.round(box.bottom - low + gap), left: gap }
   }
   const ui = enableInteraction(maplibregl, map, {
     layers: ['poi-transit', 'poi-general', ...(q.get('highlights') === '1' ? ['hl-street-core', 'hl-area-fill'] : [])],
-    cardPadding: (document.body.classList.contains('no-ui') ? null : measured()) ??
-      (phone ? { top: 110, right: 76, bottom: 188, left: gap } : { top: 64, right: 76, bottom: 156, left: gap }),
+    cardPadding: (noUi ? null : measured()) ??
+      (phone ? { top: 120, right: gap, bottom: 188, left: gap } : { top: 64, right: 76, bottom: 156, left: gap }),
     // Photos, summaries, hours and websites from OpenStreetMap and Wikipedia, fetched on tap.
     // ?overpass=URL points the OpenStreetMap lookup at another Overpass instance.
     details: q.has('overpass') ? { overpassUrl: q.get('overpass') } : true,
     onSelect: hideHint,
     onPin: hideHint,
   })
-  map.once('dragstart', hideHint)
-  if (matchMedia('(pointer: coarse)').matches) document.getElementById('hint-text').textContent = 'Tap a badge · long-press to drop a pin · Locate me to see yourself'
-  const placeHint = () => {
-    if (!phone) return
-    hint.style.top = `${document.querySelector('.panel').getBoundingClientRect().bottom + 8}px`
-  }
-  placeHint()
-  addEventListener('resize', placeHint)
-  const HINT_KEY = 'blip-demo-hint-dismissed'
-  try { if (localStorage.getItem(HINT_KEY)) hideHint() } catch { /* storage blocked: keep the hint */ }
-  document.getElementById('hint-close').addEventListener('click', () => {
-    hideHint()
-    try { localStorage.setItem(HINT_KEY, '1') } catch { /* fine: it only stays hidden for this visit */ }
-  })
 
-  // Icon gallery, read from the built index so it always matches the sprite.
+  // The badge legend, read from the built index so it always matches the sprite.
   const dialog = document.getElementById('icons')
   const gallery = document.getElementById('gallery')
   let galleryLoaded = false
@@ -332,7 +592,8 @@
   }
   const toast = document.getElementById('locate-toast')
   const TOASTS = {
-    denied: 'Location is blocked. Allow it in your browser settings.',
+    // Platform-neutral: every browser keeps the per-site switch near the address bar.
+    denied: "Location is blocked. Allow it for this site in your browser's settings (often the icon by the address), then tap Locate me again.",
     insecure: 'Location needs HTTPS.',
     unavailable: "Location isn't available on this device.",
   }
@@ -341,15 +602,15 @@
   const showToast = (text) => {
     hideToast()
     const box = document.createElement('div')
-    box.className = 'toast__box'
+    box.className = 'toast__box chip'
     const msg = document.createElement('span')
     msg.textContent = text
     const x = document.createElement('button')
-    x.type = 'button'; x.textContent = '×'; x.setAttribute('aria-label', 'Dismiss'); x.title = 'Dismiss'
+    x.type = 'button'; x.className = 'x'; x.textContent = '×'; x.setAttribute('aria-label', 'Dismiss'); x.title = 'Dismiss'
     x.addEventListener('click', hideToast)
     box.append(msg, x)
     toast.append(box)
-    toastTimer = setTimeout(hideToast, 10000)
+    toastTimer = setTimeout(hideToast, 16000)
   }
   const player = createPlayerMarker(maplibregl, map, {
     follow: true,
