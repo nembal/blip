@@ -405,7 +405,7 @@
   const useSheet = document.getElementById('use')
   const useOpen = document.getElementById('use-open')
   const STYLE_URL = (palette) => `https://nembal.github.io/blip/dist/blip-${palette}.json`
-  const INSTALL = `npm install github:nembal/blip#v${VERSION} maplibre-gl`
+  const INSTALL = 'npm install blip-map-style maplibre-gl'
   const round = (n, d) => Number(n.toFixed(d))
   function snippet() {
     const c = map.getCenter().wrap()
