@@ -113,8 +113,7 @@ const BACKOFF_MAX_MS = 15 * 60_000
 
 const CARD_WIDTH = '300px'
 const NIGHT = 'blip-card--night'
-const LONG_PRESS_CLICK_MS = 1000 // the lift's click follows the long-press at once
-const LONG_WORD = 15 // characters: about what fits the title column at 18 px
+const LIFT_CLICK_MS = 500 // the click a lift causes follows it at once; a later click is a new tap
 const NOTHING_FOUND = 'No more details found for this place.'
 const LOOKUP_FAILED = "Couldn't load details right now."
 
@@ -153,9 +152,11 @@ export function enableInteraction(maplibregl, map, options = {}) {
   let cardPlace = null // { lngLat, layer } the open card points at, for autoClose
   let tag = null, tagText = null
   let lastClick = null
-  // A touch long-press drops a pin, and the browser then sends a click for the
-  // same lift: that click must not open the badge under the new pin.
-  let pressedAt = -Infinity
+  // A touch long-press drops a pin, and the browser may then send a click for
+  // the same lift (see liftGuard below).
+  let fingers = 0 // touches on the map right now
+  let lift = 'idle' // 'held': a long-press dropped a pin, finger still down; 'lifted': waiting for its click
+  let liftedAt = 0
   let destroyed = false
   const lit = { hover: null, selected: null } // { source, id } of the feature in each state, or null
   // Names on hover only for a mouse or pen: a touch has no hover, and a tap opens the card.
@@ -332,8 +333,21 @@ export function enableInteraction(maplibregl, map, options = {}) {
     setLit('selected', target)
     popup.setLngLat(lngLat).setDOMContent(content).addTo(map)
     cardEl = popup.getElement?.() ?? null
+    fitTitle(content)
     keepInView(cardEl)
     return popup
+  }
+
+  // Titles wrap between words. A single word wider than the title column (a
+  // long romanised temple name, a German compound) first steps the title down
+  // a size; only a word that is still too wide then breaks (CSS overflow-wrap).
+  // Measured, not guessed from the letter count, once the card is laid out.
+  function fitTitle(body) {
+    const h = body?.querySelector?.('.blip-card__title')
+    if (!h || typeof h.scrollWidth !== 'number' || !(h.clientWidth > 0)) return
+    h.style.overflowWrap = 'normal' // measure the words whole
+    if (h.scrollWidth > h.clientWidth + 1) h.className = 'blip-card__title blip-card__title--long'
+    h.style.overflowWrap = ''
   }
 
   // The anchor flip alone can leave a wide card over a corner control (e.g. a
@@ -389,10 +403,7 @@ export function enableInteraction(maplibregl, map, options = {}) {
       head.append(img)
     }
     const text = el('div', 'blip-card__text')
-    // A word too wide for the title column at 18 px (a long romanised temple
-    // name) steps down a size rather than breaking in the middle.
-    const longest = Math.max(...title.split(/\s+/).map((w) => w.length))
-    text.append(el('h3', longest > LONG_WORD ? 'blip-card__title blip-card__title--long' : 'blip-card__title', title))
+    text.append(el('h3', 'blip-card__title', title))
     if (kind) text.append(el('p', 'blip-card__kind', kind))
     head.append(text)
     body.append(head)
@@ -535,7 +546,6 @@ export function enableInteraction(maplibregl, map, options = {}) {
     // One click on overlapping layers reaches every layer's handler: the first wins.
     if (e.originalEvent && e.originalEvent === lastClick) return
     if (fromOverlay(e)) return
-    if (Date.now() - pressedAt < LONG_PRESS_CLICK_MS) { pressedAt = -Infinity; return }
     const feature = e.features?.[0]
     if (!feature) return
     const props = feature.properties ?? {}
@@ -626,8 +636,10 @@ export function enableInteraction(maplibregl, map, options = {}) {
     on('contextmenu', undefined, (e) => {
       e.originalEvent?.preventDefault?.()
       if (fromOverlay(e)) return
-      // MapLibre's touch long-press is a synthetic event; a real right-click is trusted.
-      if (e.originalEvent?.isTrusted === false) pressedAt = Date.now()
+      // A touch long-press: MapLibre's own (a synthetic, untrusted event), or a
+      // browser's native one that arrives while a finger is down. A mouse
+      // right-click is neither.
+      if (e.originalEvent?.isTrusted === false || fingers > 0) lift = 'held'
       const ll = typeof e.lngLat.wrap === 'function' ? e.lngLat.wrap() : e.lngLat
       const pin = dropPin({ lng: ll.lng, lat: ll.lat })
       if (pin) openers.get(pin)() // feedback: the new pin's card opens (and replaces any open card)
@@ -644,18 +656,39 @@ export function enableInteraction(maplibregl, map, options = {}) {
   }
   doc?.addEventListener?.('keydown', onKey)
 
-  // The click that ends a touch long-press is stopped before MapLibre sees it:
-  // otherwise it would open the badge under the new pin, or close the pin's
-  // card at once (popups close on a map click). Capture phase on the container,
-  // so it runs before MapLibre's own listeners inside it.
-  const swallowLift = (ev) => {
-    if (Date.now() - pressedAt >= LONG_PRESS_CLICK_MS) return
-    pressedAt = -Infinity
+  // The click that ends a touch long-press. Browsers may send a click when the
+  // finger lifts; it would open the badge under the new pin, or close the
+  // pin's card at once (popups close on a map click). So: armed by the
+  // long-press, moved on by the lift, and at most the one click that follows
+  // that lift at once, on the map canvas itself, is stopped (capture phase on
+  // the container, before MapLibre's listeners). A new touch, a cancelled
+  // touch or any click disarms it, so a later real tap, a tap on the pin's
+  // card or a zoom button, and mouse clicks are never touched. No timer
+  // decides how long a finger may be held.
+  const box = map.getContainer?.()
+  const touchStart = (ev) => { fingers = ev.touches?.length ?? fingers + 1; lift = 'idle' }
+  const touchEnd = (ev) => {
+    fingers = ev.touches?.length ?? Math.max(0, fingers - 1)
+    if (lift === 'held' && fingers === 0) { lift = 'lifted'; liftedAt = Date.now() }
+  }
+  const touchCancel = () => { fingers = 0; lift = 'idle' }
+  // Pointer events cover browsers that send no touch events to the container.
+  const pointerDown = (ev) => { if (ev.pointerType === 'touch' && !ev.touches) { if (fingers === 0) fingers = 1; lift = 'idle' } }
+  const pointerUp = (ev) => {
+    if (ev.pointerType !== 'touch') return
+    if (lift === 'held') { fingers = 0; lift = 'lifted'; liftedAt = Date.now() }
+  }
+  const liftGuard = (ev) => {
+    const was = lift
+    lift = 'idle'
+    if (was !== 'lifted' || Date.now() - liftedAt > LIFT_CLICK_MS) return
+    if (ev.target !== map.getCanvas()) return
     ev.stopPropagation()
     ev.preventDefault?.()
   }
-  const box = map.getContainer?.()
-  if (pinsOn) box?.addEventListener?.('click', swallowLift, true)
+  const guards = [['touchstart', touchStart], ['touchend', touchEnd], ['touchcancel', touchCancel],
+    ['pointerdown', pointerDown], ['pointerup', pointerUp], ['pointercancel', touchCancel], ['click', liftGuard]]
+  if (pinsOn) for (const [type, fn] of guards) box?.addEventListener?.(type, fn, { capture: true, passive: type !== 'click' })
 
   function destroy() {
     if (destroyed) return
@@ -664,7 +697,7 @@ export function enableInteraction(maplibregl, map, options = {}) {
       if (layer === undefined) map.off(type, fn); else map.off(type, layer, fn)
     }
     doc?.removeEventListener?.('keydown', onKey)
-    box?.removeEventListener?.('click', swallowLift, true)
+    if (pinsOn) for (const [type, fn] of guards) box?.removeEventListener?.(type, fn, { capture: true })
     close()
     clearPins()
     hovered.clear()

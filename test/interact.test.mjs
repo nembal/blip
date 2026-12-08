@@ -1245,44 +1245,127 @@ test('a diffed style change (style.load, sources kept) does not forget the selec
   ui.close()
   assert.deepEqual(map.states.at(-1), ['hl', 'wat-pho', { selected: false }], 'the glow is cleared on close')
 })
-test('a title with a very long word gets a smaller size, so the word fits on one line', () => {
+test('a title whose longest word is wider than its column (measured) steps down a size; ordinary titles keep theirs', () => {
   fakeDocument(); const map = fakeMap(); const ml = fakeMaplibre()
-  enableInteraction(ml, map)
-  const wat = (name) => ({ properties: { class: 'place_of_worship', 'name:en': name }, geometry: { type: 'Point', coordinates: [100.49, 13.74] } })
-  map.fire('click', 'poi-general', clickEvent(wat('Wat Phra Chettuphon Wimon Mangkhalaram Ratchaworamahawihan')))
-  assert.equal(walk(openPopups(ml)[0].content).find((e) => e.tagName === 'H3').className, 'blip-card__title blip-card__title--long')
-  map.fire('click', 'poi-general', clickEvent(wat('Wat Mahannapharam Worawihan')))
-  assert.equal(walk(openPopups(ml)[0].content).find((e) => e.tagName === 'H3').className, 'blip-card__title')
+  // Layout stand-in: a 180 px column; Nunito Black is about 11 px a letter at 18 px, 9 px at 15 px.
+  const proto = Object.getPrototypeOf(document.createElement('h3'))
+  proto.querySelector = function (sel) { return walk(this).find((e) => e.className.split(' ').includes(sel.slice(1))) ?? null }
+  Object.defineProperty(proto, 'clientWidth', { configurable: true, get() { return 180 } })
+  Object.defineProperty(proto, 'scrollWidth', { configurable: true, get() {
+    const scale = this.className.includes('--long') ? 15 / 18 : 1
+    const wordPx = (w) => [...w].reduce((sum, ch) => sum + (/[iIl]/.test(ch) ? 4 : 11), 0) * scale
+    const widest = Math.max(...this.textContent.split(/\s+/).map(wordPx))
+    return this.style.overflowWrap === 'normal' ? Math.max(180, widest) : 180
+  } })
+  try {
+    enableInteraction(ml, map)
+    const wat = (name) => ({ properties: { class: 'place_of_worship', 'name:en': name }, geometry: { type: 'Point', coordinates: [100.49, 13.74] } })
+    const titleOf = () => walk(openPopups(ml)[0].content).find((e) => e.tagName === 'H3')
+    map.fire('click', 'poi-general', clickEvent(wat('Wat Phra Chettuphon Wimon Mangkhalaram Ratchaworamahawihan')))
+    assert.equal(titleOf().className, 'blip-card__title blip-card__title--long')
+    assert.equal(titleOf().style.overflowWrap, '', 'back to the CSS rule')
+    map.fire('click', 'poi-general', clickEvent(wat('Wat Mahannapharam Worawihan')))
+    assert.equal(titleOf().className, 'blip-card__title', '13 letters fit at 18 px')
+    map.fire('click', 'poi-general', clickEvent(wat('Iiiiiiiiiiiiiiiiiii Lane')))
+    assert.equal(titleOf().className, 'blip-card__title', 'many letters, but narrow ones: width decides, not the count')
+  } finally {
+    delete proto.querySelector; delete proto.clientWidth; delete proto.scrollWidth
+  }
 })
-test('the click that ends a touch long-press does not open the badge under the new pin; a later tap does', () => {
-  fakeDocument(); const map = fakeMap(); const ml = fakeMaplibre()
+
+// --- the click that ends a touch long-press (event-based) ---
+// A container that records capture listeners and dispatches DOM-like events through them.
+const liftMap = () => {
+  const map = fakeMap()
+  const listeners = []
+  map.container.addEventListener = (type, fn, opts) => listeners.push({ type, fn, opts })
+  map.container.removeEventListener = (type, fn) => { const i = listeners.findIndex((l) => l.type === type && l.fn === fn); if (i >= 0) listeners.splice(i, 1) }
+  map.listeners = listeners
+  map.dom = (type, extra = {}) => {
+    const ev = { type, stopped: 0, target: map.canvas, stopPropagation() { ev.stopped++ }, preventDefault() {}, ...extra }
+    for (const l of listeners.filter((l) => l.type === type)) l.fn(ev)
+    return ev
+  }
+  map.longPress = (native = false) => {
+    map.dom('pointerdown', { pointerType: 'touch' }); map.dom('touchstart', { touches: [{}] })
+    map.fire('contextmenu', undefined, { lngLat: { lng: 1, lat: 2 }, originalEvent: { isTrusted: native, preventDefault() {} } })
+  }
+  map.lift = () => { map.dom('pointerup', { pointerType: 'touch' }); map.dom('touchend', { touches: [] }) }
+  return map
+}
+test('the click that ends a long-press is stopped, so the pin card stays and no badge opens; only that one', () => {
+  fakeDocument(); const map = liftMap(); const ml = fakeMaplibre()
   enableInteraction(ml, map)
-  // MapLibre's long-press contextmenu is a synthetic MouseEvent (isTrusted false); the browser then sends a click on lift.
-  map.fire('contextmenu', undefined, { lngLat: { lng: 1, lat: 2 }, originalEvent: { isTrusted: false, preventDefault() {} } })
-  map.fire('click', 'poi-transit', clickEvent(siam))
-  assert.equal(openPopups(ml)[0].content.textContent.includes('Dropped pin'), true, 'the pin card stays')
-  map.fire('click', 'poi-transit', clickEvent(siam))
-  assert.match(openPopups(ml)[0].content.textContent, /Siam/, 'the next tap opens the badge')
+  map.longPress(); map.lift()
+  assert.equal(map.dom('click').stopped, 1)
+  assert.match(openPopups(ml)[0].content.textContent, /Dropped pin/)
+  assert.equal(map.dom('click').stopped, 0, 'a second click passes')
 })
-test('a desktop right-click (a trusted event) does not swallow the next click', () => {
-  fakeDocument(); const map = fakeMap(); const ml = fakeMaplibre()
+test('a finger held for a long time: the lift click is still stopped (no timer on the hold)', async () => {
+  fakeDocument(); const map = liftMap(); const ml = fakeMaplibre()
   enableInteraction(ml, map)
+  const now = Date.now; let t = now()
+  Date.now = () => t
+  try {
+    map.longPress()
+    t += 5000 // held five seconds
+    map.lift()
+    t += 20
+    assert.equal(map.dom('click').stopped, 1)
+  } finally { Date.now = now }
+})
+test('a lift that sends no click disarms: the next real tap goes through', () => {
+  fakeDocument(); const map = liftMap(); const ml = fakeMaplibre()
+  enableInteraction(ml, map)
+  map.longPress(); map.lift()
+  // no click from the browser; the person taps again
+  map.dom('pointerdown', { pointerType: 'touch' }); map.dom('touchstart', { touches: [{}] }); map.lift()
+  assert.equal(map.dom('click').stopped, 0)
+})
+test('a click long after the lift is a new tap and passes', () => {
+  fakeDocument(); const map = liftMap(); const ml = fakeMaplibre()
+  enableInteraction(ml, map)
+  const now = Date.now; let t = now()
+  Date.now = () => t
+  try { map.longPress(); map.lift(); t += 2000; assert.equal(map.dom('click').stopped, 0) } finally { Date.now = now }
+})
+test('while armed, a click on the pin card or a zoom button (not the canvas) passes', () => {
+  fakeDocument(); const map = liftMap(); const ml = fakeMaplibre()
+  enableInteraction(ml, map)
+  map.longPress(); map.lift()
+  assert.equal(map.dom('click', { target: { className: 'blip-card__action' } }).stopped, 0)
+  map.longPress(); map.lift()
+  assert.equal(map.dom('click', { target: { className: 'maplibregl-ctrl-zoom-in' } }).stopped, 0)
+})
+test('a cancelled touch (scroll, system gesture) disarms', () => {
+  fakeDocument(); const map = liftMap(); const ml = fakeMaplibre()
+  enableInteraction(ml, map)
+  map.longPress(); map.dom('touchcancel'); map.dom('pointerup', { pointerType: 'touch' })
+  assert.equal(map.dom('click').stopped, 0)
+})
+test("a browser's native long-press contextmenu (trusted, finger down) arms it too", () => {
+  fakeDocument(); const map = liftMap(); const ml = fakeMaplibre()
+  enableInteraction(ml, map)
+  map.longPress(true); map.lift()
+  assert.equal(map.dom('click').stopped, 1)
+})
+test('a mouse right-click never arms it: the next click passes', () => {
+  fakeDocument(); const map = liftMap(); const ml = fakeMaplibre()
+  enableInteraction(ml, map)
+  map.dom('pointerdown', { pointerType: 'mouse' })
   map.fire('contextmenu', undefined, { lngLat: { lng: 1, lat: 2 }, originalEvent: { isTrusted: true, preventDefault() {} } })
+  map.dom('pointerup', { pointerType: 'mouse' })
+  assert.equal(map.dom('click').stopped, 0)
   map.fire('click', 'poi-transit', clickEvent(siam))
   assert.match(openPopups(ml)[0].content.textContent, /Siam/)
 })
-test('the lift click after a long-press is stopped at the map container (capture), so the pin card stays; destroy removes the listener', () => {
-  fakeDocument(); const map = fakeMap(); const ml = fakeMaplibre()
-  const listeners = []
-  map.container.addEventListener = (t, f, capture) => listeners.push([t, f, capture])
-  map.container.removeEventListener = (t, f, capture) => { const i = listeners.findIndex((l) => l[0] === t && l[1] === f && l[2] === capture); if (i >= 0) listeners.splice(i, 1) }
-  const ui = enableInteraction(ml, map)
-  assert.equal(listeners.length, 1); assert.equal(listeners[0][0], 'click'); assert.equal(listeners[0][2], true)
-  const click = () => { const ev = { stopped: 0, stopPropagation() { ev.stopped++ }, preventDefault() {} }; listeners[0][1](ev); return ev }
-  assert.equal(click().stopped, 0, 'an ordinary click passes')
-  map.fire('contextmenu', undefined, { lngLat: { lng: 1, lat: 2 }, originalEvent: { isTrusted: false, preventDefault() {} } })
-  assert.equal(click().stopped, 1, 'the lift click is stopped')
-  assert.equal(click().stopped, 0, 'only that one')
+test('destroy() removes every guard listener; pins: false adds none', () => {
+  fakeDocument(); let map = liftMap()
+  const ui = enableInteraction(fakeMaplibre(), map)
+  assert.ok(map.listeners.length >= 4)
+  assert.ok(map.listeners.every((l) => l.opts.capture === true))
   ui.destroy()
-  assert.equal(listeners.length, 0)
+  assert.equal(map.listeners.length, 0)
+  map = liftMap(); enableInteraction(fakeMaplibre(), map, { pins: false })
+  assert.equal(map.listeners.length, 0)
 })

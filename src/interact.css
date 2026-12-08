@@ -58,17 +58,21 @@
 }
 
 .blip-card__body { display: flex; flex-direction: column; gap: 10px; }
-.blip-card__head { display: flex; align-items: center; gap: 10px; padding-right: 36px; min-height: 44px; }
+.blip-card__head { display: flex; align-items: center; gap: 10px; min-height: 44px; }
 .blip-card__badge { flex: none; width: 40px; height: 44px; }
-.blip-card__text { min-width: 0; }
+.blip-card__text { flex: 1; min-width: 0; }
+/* Room for the close button beside the first line only: later lines of a long
+   title get the full width. */
+.blip-card__text::before { content: ""; float: right; width: 34px; height: 30px; }
 .blip-card__title {
   margin: 0;
   color: var(--blip-card-title, #fff3d6);
   font-size: 18px; font-weight: 900;
-  /* Break between words; inside a word only when one is wider than the card,
-     and then with a hyphen where the language allows it. */
+  /* Words move to the next line whole. Only a single word wider than the
+     column breaks, and only after interact.mjs has set it a size smaller
+     (--long). No automatic hyphens: they would split ordinary words too. */
   overflow-wrap: break-word;
-  hyphens: auto;
+  hyphens: manual;
   text-wrap: balance;
 }
 .blip-card__title--long { font-size: 15px; }
