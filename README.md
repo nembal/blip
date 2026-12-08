@@ -61,10 +61,10 @@ That is all: the style brings its own tiles (OpenFreeMap), fonts and icon sprite
 
 ### As a package
 
-Use the package for `createStyle` (palettes, POI modes, 3D buildings, other tiles) and the helpers below. Blip is not on npm yet, and an npm release is coming. Until then, install it from GitHub, pinned to a tag:
+Use the package for `createStyle` (palettes, POI modes, 3D buildings, other tiles) and the helpers below. Install it from npm:
 
 ```sh
-npm install github:nembal/blip#v6.0.3 maplibre-gl
+npm install blip-map-style maplibre-gl
 ```
 
 ```js
