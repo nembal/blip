@@ -3,6 +3,7 @@
   "name": "Blip Day",
   "metadata": {
     "blip:palette": "day",
+    "blip:theme": "day",
     "blip:base": "https://nembal.github.io/blip/dist/"
   },
   "sources": {
@@ -2014,7 +2015,21 @@
         "text-font": [
           "Nunito Bold"
         ],
-        "text-size": 11,
+        "text-size": [
+          "interpolate",
+          [
+            "linear"
+          ],
+          [
+            "zoom"
+          ],
+          13,
+          11.5,
+          16,
+          12,
+          18,
+          14
+        ],
         "text-anchor": "top",
         "text-offset": [
           0,
@@ -2026,7 +2041,7 @@
       "paint": {
         "text-color": "#ffffff",
         "text-halo-color": "#1b2a33",
-        "text-halo-width": 1.4
+        "text-halo-width": 1.6
       }
     },
     {

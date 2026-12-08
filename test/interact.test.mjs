@@ -170,7 +170,7 @@ test('a click on a named feature opens one card with badge, name, category and t
   map.fire('click', 'poi-transit', clickEvent(siam))
   assert.equal(ml.popups.length, 1)
   const p = ml.popups[0]
-  assert.equal(p.opts.className, 'blip-card'); assert.equal(p.opts.maxWidth, '260px')
+  assert.equal(p.opts.className, 'blip-card'); assert.equal(p.opts.maxWidth, '300px')
   assert.equal(p.opts.closeButton, true); assert.equal(p.opts.focusAfterOpen, true)
   assert.deepEqual(p.lngLat, [100.534127, 13.745601])
   assert.match(p.content.textContent, /Siam/); assert.match(p.content.textContent, /Subway/)
@@ -418,7 +418,7 @@ test('cards keep clear of the edges by the cardPadding option', () => {
   enableInteraction(ml, map, { cardPadding: { bottom: 120, right: 70 } })
   map.fire('click', 'poi-transit', clickEvent(siam))
   assert.deepEqual(ml.popups[0].opts.padding, { bottom: 120, right: 70 })
-  assert.equal(ml.popups[0].opts.maxWidth, '260px')
+  assert.equal(ml.popups[0].opts.maxWidth, '300px')
 })
 
 // --- hover name tag ---
@@ -722,7 +722,7 @@ test('results are cached per place, negative ones too: a second open makes no ne
   assert.equal(calls2.length, m, 'negative cached')
   assert.equal(find(openPopups(ml)[0].content, 'blip-card__loading'), undefined)
 })
-test('a rejected fetch leaves the card as it was, minus the loading line, with at most one console.debug', async () => {
+test('a rejected fetch leaves the card as it was, the loading line swapped for a status line, with at most one console.debug', async () => {
   fakeDocument(); const dbg = quietDebug()
   try {
     mockFetch(() => { throw new TypeError('Failed to fetch') }); const map = fakeMap(); const ml = fakeMaplibre()
@@ -733,7 +733,7 @@ test('a rejected fetch leaves the card as it was, minus the loading line, with a
     await flush()
     assert.equal(find(body, 'blip-card__loading'), undefined)
     assert.deepEqual(body.children.filter((c) => !c.className.includes('blip-card__details')).map((c) => c.className), kidsBefore)
-    assert.equal(find(body, 'blip-card__details').children.length, 0)
+    assert.deepEqual(find(body, 'blip-card__details').children.map((c) => c.className), ['blip-card__status'])
     assert.ok(dbg.logs.length <= 1, `${dbg.logs.length} debug lines`)
   } finally { dbg.restore() }
 })
@@ -1117,4 +1117,255 @@ test('an untitled highlight with an id still glows on hover, with no tag, pointe
   map.fire('mouseleave', 'hl-area-fill', {})
   assert.deepEqual(map.states.at(-1), ['hl', 'plain', { hover: false }])
   ui.destroy()
+})
+
+// --- 6.0.3: cards that follow the map, the night theme, a visible details outcome ---
+// A map that can project points and has a zoom, a size and layers with zoom ranges.
+const viewMap = ({ zoom = 16, layers = { 'poi-general': { minzoom: 15.5 }, 'poi-transit': { minzoom: 13 } }, theme } = {}) => {
+  const map = fakeMap({ metadata: { 'blip:base': 'https://x.test/blip/', ...(theme ? { 'blip:theme': theme } : {}) } })
+  map.zoom = zoom; map.offset = { x: 0, y: 0 }
+  map.container = { ...map.container, clientWidth: 400, clientHeight: 800 }
+  map.layerDefs = layers
+  map.getZoom = () => map.zoom
+  map.getLayer = (id) => (map.layerDefs[id] ? { id, ...map.layerDefs[id] } : undefined)
+  map.getLayoutProperty = (id, key) => map.layerDefs[id]?.layout?.[key]
+  // Every point sits mid-map, shifted by offset: enough to move it off screen.
+  map.project = () => ({ x: 200 + map.offset.x, y: 400 + map.offset.y })
+  return map
+}
+const blipCafe = { properties: { class: 'cafe', 'name:en': 'Kope' }, geometry: { type: 'Point', coordinates: [100.5, 13.7] } }
+
+test('the card closes when its place leaves the screen after a move', () => {
+  fakeDocument(); const map = viewMap(); const ml = fakeMaplibre()
+  enableInteraction(ml, map)
+  map.fire('click', 'poi-general', clickEvent(blipCafe))
+  map.offset = { x: 150, y: 0 }; map.fire('moveend', undefined, {})
+  assert.equal(openPopups(ml).length, 1, 'still on screen: stays open')
+  map.offset = { x: 260, y: 0 }; map.fire('moveend', undefined, {})
+  assert.equal(openPopups(ml).length, 0, 'off screen: closed')
+})
+test('the card closes when the map zooms out past where its badge layer is drawn', () => {
+  fakeDocument(); const map = viewMap(); const ml = fakeMaplibre()
+  enableInteraction(ml, map)
+  map.fire('click', 'poi-general', clickEvent(blipCafe))
+  map.zoom = 15.6; map.fire('moveend', undefined, {})
+  assert.equal(openPopups(ml).length, 1)
+  map.zoom = 14; map.fire('moveend', undefined, {})
+  assert.equal(openPopups(ml).length, 0, 'the badge is gone below minzoom 15.5, so is its card')
+})
+test('the card closes when its layer is hidden or removed by a style change', () => {
+  for (const change of ['hide', 'remove']) {
+    fakeDocument(); const map = viewMap(); const ml = fakeMaplibre()
+    enableInteraction(ml, map)
+    map.fire('click', 'poi-general', clickEvent(blipCafe))
+    if (change === 'hide') map.layerDefs['poi-general'].layout = { visibility: 'none' }
+    else delete map.layerDefs['poi-general']
+    map.fire('styledata', undefined, {})
+    assert.equal(openPopups(ml).length, 0, change)
+  }
+})
+test('a pin card stays open at any zoom while the pin is on screen', () => {
+  fakeDocument(); const map = viewMap(); const ml = fakeMaplibre()
+  enableInteraction(ml, map)
+  map.fire('contextmenu', undefined, { lngLat: { lng: 1, lat: 2 }, originalEvent: { preventDefault() {} } })
+  map.zoom = 2; map.fire('moveend', undefined, {})
+  assert.equal(openPopups(ml).length, 1)
+  map.offset = { x: 0, y: -500 }; map.fire('moveend', undefined, {})
+  assert.equal(openPopups(ml).length, 0)
+})
+test('autoClose: false keeps the card open wherever the map goes; a map without project() is left alone', () => {
+  fakeDocument(); let map = viewMap(); let ml = fakeMaplibre()
+  enableInteraction(ml, map, { autoClose: false })
+  map.fire('click', 'poi-general', clickEvent(blipCafe))
+  map.zoom = 3; map.offset = { x: 900, y: 0 }; map.fire('moveend', undefined, {}); map.fire('styledata', undefined, {})
+  assert.equal(openPopups(ml).length, 1)
+  map = fakeMap(); ml = fakeMaplibre() // no project, getZoom or getLayer
+  enableInteraction(ml, map)
+  map.fire('click', 'poi-general', clickEvent(blipCafe)); map.fire('moveend', undefined, {})
+  assert.equal(openPopups(ml).length, 1)
+})
+test('cards are 300 px wide at most, so a long place name has room', () => {
+  fakeDocument(); const map = fakeMap(); const ml = fakeMaplibre()
+  enableInteraction(ml, map)
+  map.fire('click', 'poi-transit', clickEvent(siam))
+  assert.equal(ml.popups[0].opts.maxWidth, '300px')
+})
+test('on a night style the card and the tag get the blip-card--night class; switching the style updates an open card', () => {
+  fakeDocument(); hoverMedia(true); const map = viewMap({ theme: 'night' }); const ml = fakeMaplibre()
+  ml.Popup.prototype.addClassName = function (c) { (this.log ??= []).push(['+', c]); return this }
+  ml.Popup.prototype.removeClassName = function (c) { (this.log ??= []).push(['-', c]); return this }
+  enableInteraction(ml, map)
+  map.fire('mousemove', 'poi-transit', clickEvent(siam))
+  const tag = ml.popups.find((p) => p.open && p.opts.className.startsWith('blip-tag'))
+  assert.equal(tag.opts.className, 'blip-tag blip-card--night')
+  map.fire('click', 'poi-transit', clickEvent(siam))
+  const card = ml.popups.find((p) => p.open && p.opts.className.startsWith('blip-card'))
+  assert.equal(card.opts.className, 'blip-card blip-card--night')
+  map.getStyle = () => ({ metadata: { 'blip:theme': 'day' }, layers: [] })
+  map.fire('styledata', undefined, {})
+  map.fire('styledata', undefined, {}) // no change, no churn
+  assert.deepEqual(card.log, [['-', 'blip-card--night']])
+  map.getStyle = () => ({ metadata: { 'blip:theme': 'night' }, layers: [] })
+  map.fire('styledata', undefined, {})
+  assert.deepEqual(card.log, [['-', 'blip-card--night'], ['+', 'blip-card--night']])
+  assert.deepEqual(tag.log, card.log, 'the tag follows too')
+})
+test('a day style, or one without blip:theme, gives the plain classes', () => {
+  fakeDocument(); const map = fakeMap(); const ml = fakeMaplibre()
+  enableInteraction(ml, map)
+  map.fire('click', 'poi-transit', clickEvent(siam))
+  assert.equal(ml.popups[0].opts.className, 'blip-card')
+})
+test('a lookup that finds nothing says so in the card, and so does a cached miss', async () => {
+  fakeDocument(); mockFetch((url) => (url.includes('overpass') ? ok({ elements: [] }) : ok({ query: { geosearch: [] } })))
+  const map = fakeMap(); const ml = fakeMaplibre()
+  enableInteraction(ml, map, { details: true })
+  map.fire('click', 'poi-general', clickEvent(watArun)); await flush()
+  let status = find(ml.popups[0].content, 'blip-card__status')
+  assert.equal(status.textContent, 'No more details found for this place.')
+  assert.equal(find(ml.popups[0].content, 'blip-card__loading'), undefined)
+  map.fire('click', 'poi-general', clickEvent(watArun)); await flush()
+  status = find(openPopups(ml)[0].content, 'blip-card__status')
+  assert.equal(status?.textContent, 'No more details found for this place.')
+})
+test('a failed lookup says the details could not be loaded', async () => {
+  fakeDocument(); const dbg = quietDebug()
+  try {
+    mockFetch(() => { throw new TypeError('Failed to fetch') }); const map = fakeMap(); const ml = fakeMaplibre()
+    enableInteraction(ml, map, { details: true })
+    map.fire('click', 'poi-general', clickEvent(watArun)); await flush()
+    assert.equal(find(ml.popups[0].content, 'blip-card__status').textContent, "Couldn't load details right now.")
+  } finally { dbg.restore() }
+})
+test('a diffed style change (style.load, sources kept) does not forget the selected glow', () => {
+  fakeDocument(); const map = stateMap(); const ml = fakeMaplibre()
+  const ui = enableInteraction(ml, map, hlLayers)
+  map.fire('click', 'hl-area-fill', clickEvent(watPho))
+  map.fire('style.load', undefined, {}) // MapLibre 6 fires it after a diffed setStyle too
+  ui.close()
+  assert.deepEqual(map.states.at(-1), ['hl', 'wat-pho', { selected: false }], 'the glow is cleared on close')
+})
+test('a title whose longest word is wider than its column (measured) steps down a size; ordinary titles keep theirs', () => {
+  fakeDocument(); const map = fakeMap(); const ml = fakeMaplibre()
+  // Layout stand-in: a 180 px column; Nunito Black is about 11 px a letter at 18 px, 9 px at 15 px.
+  const proto = Object.getPrototypeOf(document.createElement('h3'))
+  proto.querySelector = function (sel) { return walk(this).find((e) => e.className.split(' ').includes(sel.slice(1))) ?? null }
+  Object.defineProperty(proto, 'clientWidth', { configurable: true, get() { return 180 } })
+  Object.defineProperty(proto, 'scrollWidth', { configurable: true, get() {
+    const scale = this.className.includes('--long') ? 15 / 18 : 1
+    const wordPx = (w) => [...w].reduce((sum, ch) => sum + (/[iIl]/.test(ch) ? 4 : 11), 0) * scale
+    const widest = Math.max(...this.textContent.split(/\s+/).map(wordPx))
+    return this.style.overflowWrap === 'normal' ? Math.max(180, widest) : 180
+  } })
+  try {
+    enableInteraction(ml, map)
+    const wat = (name) => ({ properties: { class: 'place_of_worship', 'name:en': name }, geometry: { type: 'Point', coordinates: [100.49, 13.74] } })
+    const titleOf = () => walk(openPopups(ml)[0].content).find((e) => e.tagName === 'H3')
+    map.fire('click', 'poi-general', clickEvent(wat('Wat Phra Chettuphon Wimon Mangkhalaram Ratchaworamahawihan')))
+    assert.equal(titleOf().className, 'blip-card__title blip-card__title--long')
+    assert.equal(titleOf().style.overflowWrap, '', 'back to the CSS rule')
+    map.fire('click', 'poi-general', clickEvent(wat('Wat Mahannapharam Worawihan')))
+    assert.equal(titleOf().className, 'blip-card__title', '13 letters fit at 18 px')
+    map.fire('click', 'poi-general', clickEvent(wat('Iiiiiiiiiiiiiiiiiii Lane')))
+    assert.equal(titleOf().className, 'blip-card__title', 'many letters, but narrow ones: width decides, not the count')
+  } finally {
+    delete proto.querySelector; delete proto.clientWidth; delete proto.scrollWidth
+  }
+})
+
+// --- the click that ends a touch long-press (event-based) ---
+// A container that records capture listeners and dispatches DOM-like events through them.
+const liftMap = () => {
+  const map = fakeMap()
+  const listeners = []
+  map.container.addEventListener = (type, fn, opts) => listeners.push({ type, fn, opts })
+  map.container.removeEventListener = (type, fn) => { const i = listeners.findIndex((l) => l.type === type && l.fn === fn); if (i >= 0) listeners.splice(i, 1) }
+  map.listeners = listeners
+  map.dom = (type, extra = {}) => {
+    const ev = { type, stopped: 0, target: map.canvas, stopPropagation() { ev.stopped++ }, preventDefault() {}, ...extra }
+    for (const l of listeners.filter((l) => l.type === type)) l.fn(ev)
+    return ev
+  }
+  map.longPress = (native = false) => {
+    map.dom('pointerdown', { pointerType: 'touch' }); map.dom('touchstart', { touches: [{}] })
+    map.fire('contextmenu', undefined, { lngLat: { lng: 1, lat: 2 }, originalEvent: { isTrusted: native, preventDefault() {} } })
+  }
+  map.lift = () => { map.dom('pointerup', { pointerType: 'touch' }); map.dom('touchend', { touches: [] }) }
+  return map
+}
+test('the click that ends a long-press is stopped, so the pin card stays and no badge opens; only that one', () => {
+  fakeDocument(); const map = liftMap(); const ml = fakeMaplibre()
+  enableInteraction(ml, map)
+  map.longPress(); map.lift()
+  assert.equal(map.dom('click').stopped, 1)
+  assert.match(openPopups(ml)[0].content.textContent, /Dropped pin/)
+  assert.equal(map.dom('click').stopped, 0, 'a second click passes')
+})
+test('a finger held for a long time: the lift click is still stopped (no timer on the hold)', async () => {
+  fakeDocument(); const map = liftMap(); const ml = fakeMaplibre()
+  enableInteraction(ml, map)
+  const now = Date.now; let t = now()
+  Date.now = () => t
+  try {
+    map.longPress()
+    t += 5000 // held five seconds
+    map.lift()
+    t += 20
+    assert.equal(map.dom('click').stopped, 1)
+  } finally { Date.now = now }
+})
+test('a lift that sends no click disarms: the next real tap goes through', () => {
+  fakeDocument(); const map = liftMap(); const ml = fakeMaplibre()
+  enableInteraction(ml, map)
+  map.longPress(); map.lift()
+  // no click from the browser; the person taps again
+  map.dom('pointerdown', { pointerType: 'touch' }); map.dom('touchstart', { touches: [{}] }); map.lift()
+  assert.equal(map.dom('click').stopped, 0)
+})
+test('a click long after the lift is a new tap and passes', () => {
+  fakeDocument(); const map = liftMap(); const ml = fakeMaplibre()
+  enableInteraction(ml, map)
+  const now = Date.now; let t = now()
+  Date.now = () => t
+  try { map.longPress(); map.lift(); t += 2000; assert.equal(map.dom('click').stopped, 0) } finally { Date.now = now }
+})
+test('while armed, a click on the pin card or a zoom button (not the canvas) passes', () => {
+  fakeDocument(); const map = liftMap(); const ml = fakeMaplibre()
+  enableInteraction(ml, map)
+  map.longPress(); map.lift()
+  assert.equal(map.dom('click', { target: { className: 'blip-card__action' } }).stopped, 0)
+  map.longPress(); map.lift()
+  assert.equal(map.dom('click', { target: { className: 'maplibregl-ctrl-zoom-in' } }).stopped, 0)
+})
+test('a cancelled touch (scroll, system gesture) disarms', () => {
+  fakeDocument(); const map = liftMap(); const ml = fakeMaplibre()
+  enableInteraction(ml, map)
+  map.longPress(); map.dom('touchcancel'); map.dom('pointerup', { pointerType: 'touch' })
+  assert.equal(map.dom('click').stopped, 0)
+})
+test("a browser's native long-press contextmenu (trusted, finger down) arms it too", () => {
+  fakeDocument(); const map = liftMap(); const ml = fakeMaplibre()
+  enableInteraction(ml, map)
+  map.longPress(true); map.lift()
+  assert.equal(map.dom('click').stopped, 1)
+})
+test('a mouse right-click never arms it: the next click passes', () => {
+  fakeDocument(); const map = liftMap(); const ml = fakeMaplibre()
+  enableInteraction(ml, map)
+  map.dom('pointerdown', { pointerType: 'mouse' })
+  map.fire('contextmenu', undefined, { lngLat: { lng: 1, lat: 2 }, originalEvent: { isTrusted: true, preventDefault() {} } })
+  map.dom('pointerup', { pointerType: 'mouse' })
+  assert.equal(map.dom('click').stopped, 0)
+  map.fire('click', 'poi-transit', clickEvent(siam))
+  assert.match(openPopups(ml)[0].content.textContent, /Siam/)
+})
+test('destroy() removes every guard listener; pins: false adds none', () => {
+  fakeDocument(); let map = liftMap()
+  const ui = enableInteraction(fakeMaplibre(), map)
+  assert.ok(map.listeners.length >= 4)
+  assert.ok(map.listeners.every((l) => l.opts.capture === true))
+  ui.destroy()
+  assert.equal(map.listeners.length, 0)
+  map = liftMap(); enableInteraction(fakeMaplibre(), map, { pins: false })
+  assert.equal(map.listeners.length, 0)
 })

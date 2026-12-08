@@ -1,6 +1,8 @@
 // Screenshot matrix: 5 cities x zooms 11, 13, 15, 17 x day/night = 40 frames,
 // taken from the real demo with agent-browser, plus shots/index.html, a contact
-// sheet to review them side by side.
+// sheet to review them side by side. It shows the hosted styles
+// (dist/blip-day.json and blip-night.json: transit badges, flat buildings), so
+// pois=transit is pinned: the demo itself opens with all badges.
 //
 // Usage: node scripts/shots.mjs [demo-origin]   (default http://localhost:4173)
 // Needs a static server on the repo root (npm run demo) and agent-browser on PATH.
@@ -38,7 +40,7 @@ for (const city of CITIES) {
   for (const zoom of ZOOMS) {
     for (const palette of PALETTES) {
       const file = `${slug(city.name)}-z${zoom}-${palette}.png`
-      const url = `${origin}/demo/index.html?style=${palette}&c=${city.c.join(',')}&z=${zoom}&ui=0`
+      const url = `${origin}/demo/index.html?style=${palette}&c=${city.c.join(',')}&z=${zoom}&pois=transit&ui=0`
       ab('open', url)
       const settled = ab('eval', WAIT_IDLE) === 'true'
       ab('screenshot', fileURLToPath(new URL(file, outDir)))

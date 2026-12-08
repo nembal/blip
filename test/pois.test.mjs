@@ -34,3 +34,16 @@ test('poi layers sit below the place labels so neighbourhood names win collision
   assert.ok(firstPlace > 0)
   for (const id of ['poi-general', 'poi-transit']) assert.ok(ids.indexOf(id) < firstPlace, `${id} before ${ids[firstPlace]}`)
 })
+test('badge captions: general names from z16, never under 12 px from z16, with a halo that reads on busy streets', () => {
+  const style = createStyle({ pois: 'all' })
+  const general = style.layers.find((l) => l.id === 'poi-general')
+  assert.deepEqual(general.layout['text-field'].slice(0, 4), ['step', ['zoom'], '', 16])
+  for (const l of style.layers.filter((l) => l['source-layer'] === 'poi')) {
+    const size = l.layout['text-size']
+    assert.equal(size[0], 'interpolate', l.id)
+    const stops = size.slice(3)
+    const at16 = stops[stops.indexOf(16) + 1]
+    assert.ok(at16 >= 12, `${l.id} is ${at16}px at z16`)
+    assert.ok(l.paint['text-halo-width'] >= 1.6, l.id)
+  }
+})

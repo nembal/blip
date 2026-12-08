@@ -91,3 +91,36 @@ export function highlightLayers(sourceId, { idPrefix = sourceId, style = 'clean'
 export function firstLabelLayerId(style) {
   return style.layers.find((l) => l.type === 'symbol')?.id
 }
+
+// For map.setStyle(createStyle({...}), { transformStyle: keepOverlays }):
+// switching palette, POIs or 3D then goes through MapLibre's style diff (only
+// the changed layers are touched, the tiles stay) and your own sources and
+// layers come along. "Yours" means every source the next style does not
+// define, every layer drawn from one of them, and every layer without a
+// source (a background tint) that the next style does not have. Each kept
+// layer goes back before the Blip layer that followed it, so highlights stay
+// under the labels. A kept layer whose id the next style also uses is
+// skipped: the next style wins, and the result stays valid.
+export function keepOverlays(previous, next) {
+  if (!previous?.sources || !Array.isArray(previous.layers)) return next
+  const blipSources = new Set(Object.keys(next.sources ?? {}))
+  const nextIds = new Set(next.layers.map((l) => l.id))
+  const keptSources = Object.entries(previous.sources).filter(([id]) => !blipSources.has(id))
+  const ours = (l) => !nextIds.has(l.id) && (l.source === undefined
+    ? true
+    : typeof l.source === 'string' && !blipSources.has(l.source) && Object.hasOwn(previous.sources, l.source))
+  const sources = keptSources.length ? { ...next.sources, ...Object.fromEntries(keptSources) } : next.sources
+  if (!previous.layers.some(ours)) return keptSources.length ? { ...next, sources } : next
+  // Each kept layer, keyed by the first later layer of the previous style that the next one still has.
+  const before = new Map() // anchor id (or null: the end) -> kept layers, in order
+  previous.layers.forEach((layer, i) => {
+    if (!ours(layer)) return
+    const anchor = previous.layers.slice(i + 1).find((l) => !ours(l) && nextIds.has(l.id))?.id ?? null
+    if (!before.has(anchor)) before.set(anchor, [])
+    before.get(anchor).push(layer)
+  })
+  const layers = []
+  for (const layer of next.layers) layers.push(...(before.get(layer.id) ?? []), layer)
+  layers.push(...(before.get(null) ?? []))
+  return { ...next, sources, layers }
+}

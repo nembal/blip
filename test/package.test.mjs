@@ -35,7 +35,7 @@ test('every export path in package.json exists', () => {
     assert.ok(statSync(new URL(`../${path}`, import.meta.url)), `${key} -> ${target}`)
     if (target.includes('*')) assert.ok(statSync(new URL('../dist/blip-day.json', import.meta.url)).isFile())
   }
-  assert.equal(pkg.version, '6.0.2')
+  assert.equal(pkg.version, '6.0.3')
 })
 
 test('the files list ships everything a git or npm install needs', () => {

@@ -8,7 +8,9 @@
      --blip-card-accent  main button
      --blip-card-button  secondary button
      --blip-card-pin     pin colour
-     --blip-card-font    font stack */
+     --blip-card-font    font stack
+     --blip-card-night-edge  card and tag frame on a night style (blip-card--night),
+                             light enough to lift the card off a dark map */
 
 .blip-card { z-index: 3; }
 .blip-card .maplibregl-popup-content {
@@ -56,15 +58,24 @@
 }
 
 .blip-card__body { display: flex; flex-direction: column; gap: 10px; }
-.blip-card__head { display: flex; align-items: center; gap: 10px; padding-right: 36px; min-height: 44px; }
+.blip-card__head { display: flex; align-items: center; gap: 10px; min-height: 44px; }
 .blip-card__badge { flex: none; width: 40px; height: 44px; }
-.blip-card__text { min-width: 0; }
+.blip-card__text { flex: 1; min-width: 0; }
+/* Room for the close button beside the first line only: later lines of a long
+   title get the full width. */
+.blip-card__text::before { content: ""; float: right; width: 34px; height: 30px; }
 .blip-card__title {
   margin: 0;
   color: var(--blip-card-title, #fff3d6);
   font-size: 18px; font-weight: 900;
-  overflow-wrap: anywhere;
+  /* Words move to the next line whole. Only a single word wider than the
+     column breaks, and only after interact.mjs has set it a size smaller
+     (--long). No automatic hyphens: they would split ordinary words too. */
+  overflow-wrap: break-word;
+  hyphens: manual;
+  text-wrap: balance;
 }
+.blip-card__title--long { font-size: 15px; }
 .blip-card__kind { margin: 2px 0 0; font-size: 13px; color: var(--blip-card-text, #e7d6ea); }
 /* A highlight's own note (properties.note). */
 .blip-card__note { margin: 0; font-size: 13px; font-weight: 600; line-height: 1.4; overflow-wrap: anywhere; }
@@ -114,7 +125,9 @@
 }
 .blip-card__details { display: flex; flex-direction: column; gap: 8px; }
 .blip-card__details:empty { display: none; }
-.blip-card__loading { margin: 0; font-size: 13px; font-weight: 700; opacity: 0.8; }
+.blip-card__loading, .blip-card__status { margin: 0; font-size: 13px; font-weight: 700; opacity: 0.8; }
+/* The loading line breathes, so a slow lookup reads as busy rather than stuck. */
+.blip-card__loading { animation: blip-card-wait 1.2s ease-in-out infinite alternate; }
 /* Four lines at most, so a card with everything still fits a phone; the full article is one tap away in the credits. */
 .blip-card__summary {
   display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; line-clamp: 4;
@@ -186,6 +199,18 @@
 .blip-pin:focus-visible { outline: 3px solid var(--blip-card-accent, #ffd24a); outline-offset: 2px; border-radius: 8px; }
 .blip-pin { animation: blip-pin-drop 220ms cubic-bezier(0.3, 1.5, 0.5, 1); }
 
+/* Night styles: a light frame, so the dark card stands off the dark map. */
+.blip-card--night .maplibregl-popup-content,
+.blip-card--night.blip-tag .maplibregl-popup-content { border-color: var(--blip-card-night-edge, #b79ad6); }
+.blip-card--night.blip-card[class*="anchor-bottom"] .maplibregl-popup-tip { border-top-color: var(--blip-card-night-edge, #b79ad6); }
+.blip-card--night.blip-card[class*="anchor-top"] .maplibregl-popup-tip { border-bottom-color: var(--blip-card-night-edge, #b79ad6); }
+.blip-card--night.blip-card.maplibregl-popup-anchor-left .maplibregl-popup-tip { border-right-color: var(--blip-card-night-edge, #b79ad6); }
+.blip-card--night.blip-card.maplibregl-popup-anchor-right .maplibregl-popup-tip { border-left-color: var(--blip-card-night-edge, #b79ad6); }
+
+@keyframes blip-card-wait {
+  from { opacity: 0.45; }
+  to { opacity: 0.9; }
+}
 @keyframes blip-card-pop {
   from { transform: scale(0.85); opacity: 0; }
   to { transform: scale(1); opacity: 1; }
@@ -195,5 +220,5 @@
   to { translate: 0 0; opacity: 1; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .blip-card .maplibregl-popup-content, .blip-pin { animation: none; }
+  .blip-card .maplibregl-popup-content, .blip-pin, .blip-card__loading { animation: none; }
 }

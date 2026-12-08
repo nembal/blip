@@ -10,6 +10,12 @@
 // promoteId: 'id') also get feature-state: `hover` while the mouse is over
 // them and `selected` while their card is open, which highlightLayers draws
 // as a glow.
+//
+// A card closes by itself when the place it points at is gone: moved off
+// screen, or no longer drawn (zoomed out past its layer's minzoom, layer
+// hidden or removed). On a night style (metadata 'blip:theme' = 'night') cards
+// and tags get the class blip-card--night, which lifts their frame off the
+// dark map.
 import { poiIconFor } from './poi-icons.mjs'
 import { round6, wrapLng } from './geo.mjs'
 import { lookupPlaceDetails, detailsSettings, safeHttpUrl, safePhotoUrl, telHref } from './details.mjs'
@@ -105,6 +111,12 @@ function resolveDetails(details) {
 const BACKOFF_FIRST_MS = 60_000
 const BACKOFF_MAX_MS = 15 * 60_000
 
+const CARD_WIDTH = '300px'
+const NIGHT = 'blip-card--night'
+const LIFT_CLICK_MS = 500 // the click a lift causes follows it at once; a later click is a new tap
+const NOTHING_FOUND = 'No more details found for this place.'
+const LOOKUP_FAILED = "Couldn't load details right now."
+
 const el = (tag, className, text) => {
   const node = document.createElement(tag)
   if (className) node.className = className
@@ -123,6 +135,7 @@ export function enableInteraction(maplibregl, map, options = {}) {
     onPin,
     hoverNames = true,
     cardPadding = { top: 12, right: 12, bottom: 12, left: 12 },
+    autoClose = true,
   } = options
   const linkers = resolveLinks(links, linkFor)
   const detailsMode = resolveDetails(details)
@@ -136,8 +149,14 @@ export function enableInteraction(maplibregl, map, options = {}) {
   const openers = new WeakMap() // pin -> opens its card
   let card = null
   let cardAt = null // 'lng,lat' of the open card's feature: no name tag over its own card
+  let cardPlace = null // { lngLat, layer } the open card points at, for autoClose
   let tag = null, tagText = null
   let lastClick = null
+  // A touch long-press drops a pin, and the browser may then send a click for
+  // the same lift (see liftGuard below).
+  let fingers = 0 // touches on the map right now
+  let lift = 'idle' // 'held': a long-press dropped a pin, finger still down; 'lifted': waiting for its click
+  let liftedAt = 0
   let destroyed = false
   const lit = { hover: null, selected: null } // { source, id } of the feature in each state, or null
   // Names on hover only for a mouse or pen: a touch has no hover, and a tap opens the card.
@@ -148,20 +167,38 @@ export function enableInteraction(maplibregl, map, options = {}) {
     added.push([type, layer, fn])
   }
 
-  // The icon folder, read from the style once and again on each style change
-  // (setStyle), not on every click.
-  const readBase = () => {
+  // The icon folder and the theme, read from the style once and again on each
+  // style change (setStyle), not on every click.
+  const readMeta = () => {
+    try { return map.getStyle?.()?.metadata } catch { return undefined }
+  }
+  const baseFrom = (meta) => {
     let b = options.iconBase
     if (b === undefined) {
-      let root
-      try { root = map.getStyle?.()?.metadata?.['blip:base'] } catch { root = undefined }
+      const root = meta?.['blip:base']
       if (typeof root !== 'string' || root === '') return ''
       b = `${root}icons/`
     }
     return b.endsWith('/') ? b : `${b}/`
   }
-  let iconBase = readBase()
-  if (options.iconBase === undefined) on('styledata', undefined, () => { iconBase = readBase() })
+  // Night styles get a lighter card frame (blip-card--night in interact.css).
+  const nightFrom = (meta) => meta?.['blip:theme'] === 'night'
+  const meta0 = readMeta()
+  let iconBase = baseFrom(meta0)
+  let night = nightFrom(meta0)
+  const themed = (className) => (night ? `${className} ${NIGHT}` : className)
+  const retheme = (popup) => {
+    if (!popup) return
+    if (night) popup.addClassName?.(NIGHT); else popup.removeClassName?.(NIGHT)
+  }
+  on('styledata', undefined, () => {
+    const meta = readMeta()
+    iconBase = baseFrom(meta)
+    const was = night
+    night = nightFrom(meta)
+    if (night !== was) { retheme(card); retheme(tag) }
+    closeIfAway()
+  })
 
   // --- feature-state: only for GeoJSON features with an id. Vector-tile POIs
   // have no stable ids, and a source may be gone after setStyle: both are skipped.
@@ -197,7 +234,14 @@ export function enableInteraction(maplibregl, map, options = {}) {
 
   // setStyle drops the sources and their states: forget ours, so the same
   // feature lights up again once the host re-adds its source.
-  on('style.load', undefined, () => { lit.hover = null; lit.selected = null; hovered.clear(); updateHover() })
+  // A diffed setStyle (MapLibre 6 fires style.load for it too) keeps the
+  // sources and their states: those are kept, or closing the card would leave
+  // its glow on.
+  on('style.load', undefined, () => {
+    for (const key of ['hover', 'selected']) if (lit[key] && !stillLit(lit[key], key)) lit[key] = null
+    hovered.clear()
+    updateHover()
+  })
 
   // --- hover: pointer cursor and name tag, only over features with a name ---
   const hideTag = () => { if (tag) tag.remove() }
@@ -212,7 +256,7 @@ export function enableInteraction(maplibregl, map, options = {}) {
     if (!top || (top.key !== null && top.key === cardAt)) { hideTag(); return }
     if (!tag) {
       tagText = el('span', 'blip-tag__name')
-      tag = new maplibregl.Popup({ className: 'blip-tag', closeButton: false, closeOnClick: false, focusAfterOpen: false, anchor: 'bottom', maxWidth: 'none' })
+      tag = new maplibregl.Popup({ className: themed('blip-tag'), closeButton: false, closeOnClick: false, focusAfterOpen: false, anchor: 'bottom', maxWidth: 'none' })
       tag.setDOMContent(tagText)
     }
     tagText.textContent = top.name
@@ -241,26 +285,69 @@ export function enableInteraction(maplibregl, map, options = {}) {
     const c = card
     card = null
     cardAt = null
+    cardPlace = null
     setLit('selected', null)
     if (c) c.remove()
   }
 
-  function openCard(lngLat, content, offset, key = null, target = null) {
+  // Is the open card's place gone from view? Off screen, or its layer no longer
+  // drawn at this zoom (below minzoom, at or past maxzoom, hidden or removed).
+  // Maps without project() or getLayer() (older or partial) are left alone.
+  function placeGone({ lngLat, layer }) {
+    const box = map.getContainer?.()
+    const w = box?.clientWidth, h = box?.clientHeight
+    if (typeof map.project === 'function' && w > 0 && h > 0) {
+      let p = null
+      try { p = map.project(lngLat) } catch { p = null }
+      if (p && (p.x < 0 || p.y < 0 || p.x > w || p.y > h)) return true
+    }
+    if (layer && typeof map.getLayer === 'function') {
+      let l
+      try { l = map.getLayer(layer) } catch { return false }
+      if (!l) return true
+      let hidden = false
+      try { hidden = map.getLayoutProperty?.(layer, 'visibility') === 'none' } catch { hidden = false }
+      if (hidden) return true
+      const z = map.getZoom?.()
+      if (typeof z === 'number' && ((typeof l.minzoom === 'number' && z < l.minzoom) || (typeof l.maxzoom === 'number' && z >= l.maxzoom))) return true
+    }
+    return false
+  }
+  function closeIfAway() {
+    if (autoClose && card && cardPlace && placeGone(cardPlace)) close()
+  }
+  if (autoClose) on('moveend', undefined, closeIfAway)
+
+  function openCard(lngLat, content, offset, key = null, target = null, layer = null) {
     close()
     hideTag()
-    const popup = new maplibregl.Popup({ className: 'blip-card', maxWidth: '260px', closeButton: true, focusAfterOpen: true, offset, padding: cardPadding })
+    const popup = new maplibregl.Popup({ className: themed('blip-card'), maxWidth: CARD_WIDTH, closeButton: true, focusAfterOpen: true, offset, padding: cardPadding })
     let cardEl = null
     popup.on('close', () => {
-      if (card === popup) { card = null; cardAt = null; abortDetails(); setLit('selected', null) }
+      if (card === popup) { card = null; cardAt = null; cardPlace = null; abortDetails(); setLit('selected', null) }
       restoreFocus(cardEl)
     })
     card = popup
     cardAt = key
+    cardPlace = { lngLat, layer }
     setLit('selected', target)
     popup.setLngLat(lngLat).setDOMContent(content).addTo(map)
     cardEl = popup.getElement?.() ?? null
+    fitTitle(content)
     keepInView(cardEl)
     return popup
+  }
+
+  // Titles wrap between words. A single word wider than the title column (a
+  // long romanised temple name, a German compound) first steps the title down
+  // a size; only a word that is still too wide then breaks (CSS overflow-wrap).
+  // Measured, not guessed from the letter count, once the card is laid out.
+  function fitTitle(body) {
+    const h = body?.querySelector?.('.blip-card__title')
+    if (!h || typeof h.scrollWidth !== 'number' || !(h.clientWidth > 0)) return
+    h.style.overflowWrap = 'normal' // measure the words whole
+    if (h.scrollWidth > h.clientWidth + 1) h.className = 'blip-card__title blip-card__title--long'
+    h.style.overflowWrap = ''
   }
 
   // The anchor flip alone can leave a wide card over a corner control (e.g. a
@@ -400,7 +487,13 @@ export function enableInteraction(maplibregl, map, options = {}) {
       renderDetails(body, slot, view, d, pending)
       keepInView(popup.getElement?.() ?? null)
     }
-    if (cache.has(key)) { const d = cache.get(key); if (d) draw(d, false); return }
+    // The outcome is always visible: a lookup that found nothing, or failed, says so.
+    const say = (text) => {
+      const line = el('p', 'blip-card__status', text)
+      line.setAttribute('aria-live', 'polite')
+      slot.replaceChildren(line)
+    }
+    if (cache.has(key)) { const d = cache.get(key); if (d) draw(d, false); else say(NOTHING_FOUND); return }
     view.loading = el('p', 'blip-card__loading', 'Loading details…')
     view.loading.setAttribute('aria-live', 'polite')
     slot.append(view.loading)
@@ -411,7 +504,7 @@ export function enableInteraction(maplibregl, map, options = {}) {
       if (!live()) return
       inflight = null
       if (r.failed) console.debug?.('blip: place details unavailable', r.error ?? '')
-      if (r.details) draw(r.details, false); else slot.replaceChildren()
+      if (r.details) draw(r.details, false); else say(r.failed ? LOOKUP_FAILED : NOTHING_FOUND)
     }
     if (detailsMode.fn) {
       Promise.resolve().then(() => detailsMode.fn(info, ctrl.signal)).then(
@@ -475,7 +568,8 @@ export function enableInteraction(maplibregl, map, options = {}) {
       info: { name, lng: wrapLng(lng), lat },
       slot,
     })
-    const popup = openCard([lng, lat], body, 18, key, stateTarget(feature, layer))
+    // Points close with their badge layer; lines and areas only when off screen.
+    const popup = openCard([lng, lat], body, 18, key, stateTarget(feature, layer), point ? layer : null)
     if (slot) loadDetails(popup, body, slot, { name, lng: wrapLng(lng), lat })
     if (onSelect) onSelect(info)
   }
@@ -542,6 +636,10 @@ export function enableInteraction(maplibregl, map, options = {}) {
     on('contextmenu', undefined, (e) => {
       e.originalEvent?.preventDefault?.()
       if (fromOverlay(e)) return
+      // A touch long-press: MapLibre's own (a synthetic, untrusted event), or a
+      // browser's native one that arrives while a finger is down. A mouse
+      // right-click is neither.
+      if (e.originalEvent?.isTrusted === false || fingers > 0) lift = 'held'
       const ll = typeof e.lngLat.wrap === 'function' ? e.lngLat.wrap() : e.lngLat
       const pin = dropPin({ lng: ll.lng, lat: ll.lat })
       if (pin) openers.get(pin)() // feedback: the new pin's card opens (and replaces any open card)
@@ -558,6 +656,40 @@ export function enableInteraction(maplibregl, map, options = {}) {
   }
   doc?.addEventListener?.('keydown', onKey)
 
+  // The click that ends a touch long-press. Browsers may send a click when the
+  // finger lifts; it would open the badge under the new pin, or close the
+  // pin's card at once (popups close on a map click). So: armed by the
+  // long-press, moved on by the lift, and at most the one click that follows
+  // that lift at once, on the map canvas itself, is stopped (capture phase on
+  // the container, before MapLibre's listeners). A new touch, a cancelled
+  // touch or any click disarms it, so a later real tap, a tap on the pin's
+  // card or a zoom button, and mouse clicks are never touched. No timer
+  // decides how long a finger may be held.
+  const box = map.getContainer?.()
+  const touchStart = (ev) => { fingers = ev.touches?.length ?? fingers + 1; lift = 'idle' }
+  const touchEnd = (ev) => {
+    fingers = ev.touches?.length ?? Math.max(0, fingers - 1)
+    if (lift === 'held' && fingers === 0) { lift = 'lifted'; liftedAt = Date.now() }
+  }
+  const touchCancel = () => { fingers = 0; lift = 'idle' }
+  // Pointer events cover browsers that send no touch events to the container.
+  const pointerDown = (ev) => { if (ev.pointerType === 'touch' && !ev.touches) { if (fingers === 0) fingers = 1; lift = 'idle' } }
+  const pointerUp = (ev) => {
+    if (ev.pointerType !== 'touch') return
+    if (lift === 'held') { fingers = 0; lift = 'lifted'; liftedAt = Date.now() }
+  }
+  const liftGuard = (ev) => {
+    const was = lift
+    lift = 'idle'
+    if (was !== 'lifted' || Date.now() - liftedAt > LIFT_CLICK_MS) return
+    if (ev.target !== map.getCanvas()) return
+    ev.stopPropagation()
+    ev.preventDefault?.()
+  }
+  const guards = [['touchstart', touchStart], ['touchend', touchEnd], ['touchcancel', touchCancel],
+    ['pointerdown', pointerDown], ['pointerup', pointerUp], ['pointercancel', touchCancel], ['click', liftGuard]]
+  if (pinsOn) for (const [type, fn] of guards) box?.addEventListener?.(type, fn, { capture: true, passive: type !== 'click' })
+
   function destroy() {
     if (destroyed) return
     destroyed = true
@@ -565,6 +697,7 @@ export function enableInteraction(maplibregl, map, options = {}) {
       if (layer === undefined) map.off(type, fn); else map.off(type, layer, fn)
     }
     doc?.removeEventListener?.('keydown', onKey)
+    if (pinsOn) for (const [type, fn] of guards) box?.removeEventListener?.(type, fn, { capture: true })
     close()
     clearPins()
     hovered.clear()

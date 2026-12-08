@@ -21,6 +21,43 @@ function resolvePalette(palette) {
   return ['custom', palette]
 }
 
+// 'night' when the palette's land is dark: the WCAG relative luminance of
+// `land` is under 0.2 (alpha ignored). Built-in palettes say it by name. Hex
+// (#rgb, #rgba, #rrggbb, #rrggbbaa), rgb()/rgba() and hsl()/hsla() are read;
+// anything else (a CSS colour name) counts as day.
+function rgbOf(color) {
+  const c = typeof color === 'string' ? color.trim().toLowerCase() : ''
+  const hex = /^#([0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/.exec(c)
+  if (hex) {
+    const h = hex[1].length <= 4 ? [...hex[1]].map((d) => d + d).join('') : hex[1]
+    return [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16) / 255)
+  }
+  const fn = /^(rgba?|hsla?)\((.*)\)$/.exec(c)
+  if (!fn) return null
+  const parts = fn[2].replace(/\/.*$/, '').split(/[\s,]+/).filter(Boolean).slice(0, 3)
+  if (parts.length < 3) return null
+  if (fn[1].startsWith('rgb')) {
+    const v = parts.map((p) => (p.endsWith('%') ? parseFloat(p) / 100 : parseFloat(p) / 255))
+    return v.every(Number.isFinite) ? v.map((x) => Math.min(1, Math.max(0, x))) : null
+  }
+  const h = (((parseFloat(parts[0]) % 360) + 360) % 360) / 360
+  const [s, l] = parts.slice(1).map((p) => Math.min(1, Math.max(0, parseFloat(p) / 100)))
+  if (![h, s, l].every(Number.isFinite)) return null
+  const q = l < 0.5 ? l * (1 + s) : l + s - l * s, p = 2 * l - q
+  const hue = (t) => {
+    t = (t + 1) % 1
+    return t < 1 / 6 ? p + (q - p) * 6 * t : t < 1 / 2 ? q : t < 2 / 3 ? p + (q - p) * (2 / 3 - t) * 6 : p
+  }
+  return [hue(h + 1 / 3), hue(h), hue(h - 1 / 3)]
+}
+function themeOf(name, p) {
+  if (name === 'day' || name === 'night') return name
+  const rgb = rgbOf(p.land)
+  if (!rgb) return 'day'
+  const [r, g, b] = rgb.map((c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4))
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b < 0.2 ? 'night' : 'day'
+}
+
 const DEFAULT_TILES = 'https://tiles.openfreemap.org/planet'
 
 // MapLibre rejects a relative sprite URL, so a relative base (e.g. '/maps/blip/')
@@ -58,7 +95,7 @@ export function createStyle({
   return {
     version: 8,
     name: `Blip ${name[0].toUpperCase()}${name.slice(1)}`,
-    metadata: { 'blip:palette': name, 'blip:base': root },
+    metadata: { 'blip:palette': name, 'blip:theme': themeOf(name, p), 'blip:base': root },
     sources: { openmaptiles: source },
     glyphs: `${root}fonts/{fontstack}/{range}.pbf`,
     sprite: `${root}sprites/blip`,
