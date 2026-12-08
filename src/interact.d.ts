@@ -68,6 +68,12 @@ export interface InteractionOptions {
   pins?: boolean
   /** On a mouse or pen ((hover: hover) and (pointer: fine)), hovering a named feature shows its name in a tag. Default true; never on touch. */
   hoverNames?: boolean
+  /**
+   * Close the card by itself once its place is gone from view: moved off screen after a pan or zoom, or (for badges)
+   * no longer drawn because the map zoomed out past the layer's minzoom or the layer was hidden or removed. Pin cards
+   * close only off screen. Default true.
+   */
+  autoClose?: boolean
   /** Popup positioning padding: the card flips its anchor, and if it still pokes into this margin the map pans a little, so cards stay clear of your controls. Default 12 px on each side. */
   cardPadding?: { top?: number; right?: number; bottom?: number; left?: number }
   /** The card's "Open in" row, in order: built-in names or { label, href }. Default ['apple', 'google', 'osm']; [] shows no row. An unknown name throws. A link whose href is not http(s), or whose builder throws, is left out. */
@@ -117,6 +123,9 @@ export interface MaplibreLike {
     isOpen(): boolean
     getElement(): HTMLElement
     remove(): any
+    /** Used to switch the night frame on an open card (blip-card--night). */
+    addClassName?(className: string): any
+    removeClassName?(className: string): any
   }
   Marker: new (options: { element: HTMLElement; anchor: 'bottom' }) => {
     setLngLat(lngLat: [number, number]): any
@@ -130,13 +139,17 @@ export interface MapLike {
   on(type: string, layerOrListener: string | ((e: any) => void), listener?: (e: any) => void): any
   off(type: string, layerOrListener: string | ((e: any) => void), listener?: (e: any) => void): any
   getCanvas(): { style: { cursor: string }; focus?(): void }
-  getContainer(): { contains(node: Node | null): boolean; getBoundingClientRect?(): { left: number; top: number; right: number; bottom: number } }
+  getContainer(): { contains(node: Node | null): boolean; clientWidth?: number; clientHeight?: number; getBoundingClientRect?(): { left: number; top: number; right: number; bottom: number } }
   panBy?(offset: [number, number], options?: { duration?: number }): any
   once?(type: 'moveend', listener: () => void): any
   getStyle(): { metadata?: unknown } | undefined
+  /** For autoClose; without them the card stays open until it is closed. */
+  project?(lngLat: [number, number]): { x: number; y: number }
+  getZoom?(): number
+  getLayoutProperty?(layerId: string, name: string): unknown
   /** For hover and selected feature-state; without them, no feature-state is set. */
   getSource?(id: string): { type: string } | undefined
-  getLayer?(id: string): { source?: string } | undefined
+  getLayer?(id: string): { source?: string; minzoom?: number; maxzoom?: number } | undefined
   getFeatureState?(feature: { source: string; id: string | number }): Record<string, unknown> | undefined
   setFeatureState?(feature: { source: string; id: string | number }, state: Record<string, unknown>): void
 }
