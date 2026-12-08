@@ -61,7 +61,7 @@ That is all: the style brings its own tiles (OpenFreeMap), fonts and icon sprite
 Use the package for `createStyle` (palettes, POI modes, 3D buildings, other tiles) and the helpers below. Blip is not on npm yet, and an npm release is coming. Until then, install it from GitHub, pinned to a tag:
 
 ```sh
-npm install github:nembal/blip#v6.0.2 maplibre-gl
+npm install github:nembal/blip#v6.0.3 maplibre-gl
 ```
 
 ```js
@@ -95,6 +95,8 @@ Builds a MapLibre style object (version 8). The two hosted JSON files are `creat
 | `attribution` | string (HTML) | OpenFreeMap credit for the default `tiles`; none for custom `tiles` | Attribution on the tile source. With the default tiles it is the OpenFreeMap / OpenMapTiles / OpenStreetMap credit. With custom `tiles` and no `attribution`, Blip sets none, so MapLibre shows the attribution from your provider's TileJSON. A string is used as given. |
 | `pois` | `'none'` \| `'transit'` \| `'all'` | `'transit'` | Badge icons from the tiles' `poi` layer. `transit` draws stations, ferry piers and airports; `all` adds food, drink, sights, shops, stays, nature and services. |
 | `buildings3d` | boolean | `false` | Extrude buildings by their height. Tilt the map (`pitch`) to see it. |
+
+The style's `metadata` records `blip:palette` (`'day'`, `'night'` or `'custom'`), `blip:base` (the resolved `base`) and `blip:theme`: `'night'` when the palette's `land` colour is dark (relative luminance under 0.2), else `'day'`. The tap cards read `blip:theme` to match the map.
 
 Unknown palette names, missing palette keys, unknown `pois` values, a non-string `base` and a relative `base` with no page to resolve it against all throw, so mistakes fail loudly.
 
@@ -167,7 +169,16 @@ Each feature's `properties`:
 | `note` | optional text for the card [`enableInteraction`](#tap-and-pins) opens, shown as a paragraph |
 | `icon` | optional Blip icon name for the card's badge, e.g. `'stupa'` on a temple (lowercase letters, digits and `-` only) |
 
-`highlightLayers(sourceId, { idPrefix, style, traceSource })` returns seven layers with ids `<idPrefix>-area-fill`, `-area-glow`, `-area-edge`, `-street-glow`, `-street-core`, `-label` and `-area-label` (`idPrefix` defaults to the source id). `style` is `'clean'` (the default: a dashed area edge) or `'sketch'` (see [Hand-drawn outlines](#hand-drawn-outlines), two more layers). Area titles are drawn in the feature's colour on a dark ink halo, so they read on their own tint, day and night; street titles stay white on a colour halo. Add them on `style.load` so they come back after `setStyle`. [`demo/sample-highlights.geojson`](demo/sample-highlights.geojson) is a small example, shown by `demo/?highlights=1`.
+`highlightLayers(sourceId, { idPrefix, style, traceSource })` returns seven layers with ids `<idPrefix>-area-fill`, `-area-glow`, `-area-edge`, `-street-glow`, `-street-core`, `-label` and `-area-label` (`idPrefix` defaults to the source id). `style` is `'clean'` (the default: a dashed area edge) or `'sketch'` (see [Hand-drawn outlines](#hand-drawn-outlines), two more layers). Area titles are drawn in the feature's colour on a dark ink halo, so they read on their own tint, day and night; street titles stay white on a colour halo. Add them on `style.load` so they come back after a full `setStyle`. [`demo/sample-highlights.geojson`](demo/sample-highlights.geojson) is a small example, shown by `demo/?highlights=1`.
+
+**Switching options without a reload.** To change palette, POIs or 3D on a live map, pass `keepOverlays` from `blip-map-style/overlays` as the `transformStyle`:
+
+```js
+import { keepOverlays } from 'blip-map-style/overlays'
+map.setStyle(createStyle({ palette: 'night', pois: 'all' }), { transformStyle: keepOverlays })
+```
+
+MapLibre then diffs the two styles and touches only the layers that changed: the loaded tiles, sprite and glyphs stay, so the switch is immediate and makes no requests, and your own sources and layers come along. "Yours" means every source the next style does not define, and every layer drawn from one of them; each goes back before the Blip layer that followed it, so highlights stay under the labels. A layer you added on Blip's own `openmaptiles` source counts as part of the style and is not carried. MapLibre 6 fires `style.load` after a diffed `setStyle` too, so a `style.load` handler that adds missing layers keeps working. The demo switches Day/Night, badges and 3D this way.
 
 **Hover and selected glow.** A highlight lights up while its feature-state has `hover` or `selected` set. An area's tint goes from 0.22 to 0.42 opacity, its edge from 3 to 5 px, and a soft glow appears around it (the `-area-glow` layer, invisible otherwise). A street's glow doubles in strength and its core widens a little. [`enableInteraction`](#tap-and-pins) sets both states for you when the highlight layers are in its `layers`: hover under the mouse, selected while the card is open. You can also call `map.setFeatureState` yourself. Either way the source needs feature ids: `promoteId: 'id'` (features carry `properties.id`) or `generateId: true`. Without ids nothing breaks, there is just no glow. The state keys `hover` and `selected` belong to Blip on these sources. MapLibre does not animate feature-state, so the glow switches on at once.
 
@@ -263,6 +274,7 @@ ui.clearPins(); ui.close(); ui.destroy()
 | `linkFor` | `({ name?, lng, lat }) => string` | none | **Deprecated** since 0.4.0: use `links`. When given, it replaces the Google Maps link's URL (with a one-time console warning if `links` has no `'google'`). |
 | `onSelect` | `(info) => void` | none | Called when a card opens, with `{ name, category, icon, lng, lat, layer, properties }`. |
 | `onPin` | `(pin) => void` | none | Called with each new pin, `{ lng, lat, remove() }`. |
+| `autoClose` | boolean | `true` | Closes the card by itself once its place is gone from view: moved off screen after a pan or zoom, or, for a badge, no longer drawn because the map zoomed out past its layer's `minzoom` (or the layer was hidden or removed by a style change). Pin cards close only off screen; highlight cards when their anchor leaves the screen. |
 | `cardPadding` | `{ top, right, bottom, left }` (px) | 12 on each side | How far cards keep from the map edges: near an edge the card flips to the other side of its point, and if it would still poke into the margin the map pans a little to make room. Pass your controls' size so cards never sit under them, e.g. `{ top: 64, right: 76, bottom: 160 }`. |
 | `iconBase` | string (URL) | the style's `metadata['blip:base']` + `icons/` | Where the card's badge SVG comes from. `createStyle` records its resolved `base`, so this works without setup; for a style without it the card has no badge image. |
 
@@ -277,13 +289,15 @@ ui.clearPins(); ui.close(); ui.destroy()
 - **Hover and selected state.** For a feature of a GeoJSON source that has an id (`promoteId` or `generateId`), the module sets feature-state `hover: true` while the mouse is over it (named or not) and `selected: true` while its card is open, and clears them on mouse leave, on close, when another card opens and on `destroy()`. `highlightLayers` draws both as a glow. Features without an id and vector-tile POIs are left alone, and a source removed by `setStyle` or `removeSource` is skipped without an error event; when the source comes back, the feature lights up again. It uses the state keys `hover` and `selected` only.
 - **Names** come from `name:en`, then `name:latin`, then `title`; a feature with none of them opens no card. The category is the POI subclass or class (`subway` → "Subway", `place_of_worship` → "Place of worship").
 - **Security.** Names come from OpenStreetMap, so they are untrusted. Every card is built with DOM calls and `textContent`, never HTML strings (MapLibre's `Popup.setHTML` does not sanitize).
-- **Long-press needs maplibre-gl 6.11 or newer**, which fires `contextmenu` for a touch long-press; on older versions only right-click drops pins.
+- **Long-press needs maplibre-gl 6.11 or newer**, which fires `contextmenu` for a touch long-press; on older versions only right-click drops pins. Browsers send a click when the finger lifts after a long-press; Blip stops that one click at the map container, so it neither opens the badge under the new pin nor closes the pin's card.
+- **Cards** are at most 300 px wide. A title breaks between words; a name with a very long word (over 15 letters, such as a romanised temple name) is set a size smaller so the word stays whole.
+- **Night.** On a style whose `metadata['blip:theme']` is `'night'` (see [`createStyle`](#createstyleoptions)), cards and hover tags get the class `blip-card--night`, which gives them a light lavender frame so the dark card stands off the dark map. It follows `setStyle` while a card is open.
 - Escape closes the card (unless the key was already handled, or typed in a text field outside the map) and focus goes back to the map, and only one card is open at a time. The handlers belong to the map, not the style, so they keep working after `setStyle`. `destroy()` removes every handler, the card and the pins, and restores the cursor.
-- Restyle with CSS custom properties on `:root` or any ancestor: `--blip-card-bg`, `--blip-card-title`, `--blip-card-text`, `--blip-card-ink`, `--blip-card-accent`, `--blip-card-button`, `--blip-card-pin`, `--blip-card-font`. The hover tag is `.blip-tag`, the pin `.blip-pin`. Buttons are at least 44 px tall, and the open animation is off under `prefers-reduced-motion`.
+- Restyle with CSS custom properties on `:root` or any ancestor: `--blip-card-bg`, `--blip-card-title`, `--blip-card-text`, `--blip-card-ink`, `--blip-card-accent`, `--blip-card-button`, `--blip-card-pin`, `--blip-card-font`, and `--blip-card-night-edge` (the frame on a night style). The hover tag is `.blip-tag`, the pin `.blip-pin`. Buttons are at least 44 px tall, and the open animation is off under `prefers-reduced-motion`.
 
 ### Card details
 
-With `details` on, tapping a badge opens its card at once with a "Loading details…" line, then fills it in place as answers arrive (the Wikipedia part usually first, the OpenStreetMap rows when Overpass answers): a photo on top, a summary of up to four lines, and small rows for hours (the raw OSM `opening_hours` value), cuisine, phone (a `tel:` link) and website (shown as its host name). If nothing is found the loading line goes and the card stays as it was. Cards for pins and for highlights never fetch.
+With `details` on, tapping a badge opens its card at once with a "Loading details…" line, then fills it in place as answers arrive (the Wikipedia part usually first, the OpenStreetMap rows when Overpass answers): a photo on top, a summary of up to four lines, and small rows for hours (the raw OSM `opening_hours` value), cuisine, phone (a `tel:` link) and website (shown as its host name). The outcome is always shown: if nothing is found the loading line becomes "No more details found for this place.", and if the lookup failed (network error, timeout, an overloaded Overpass) it says "Couldn't load details right now." The loading line pulses gently (not under `prefers-reduced-motion`). Cards for pins and for highlights never fetch.
 
 ```js
 enableInteraction(maplibregl, map, { details: true })
@@ -302,7 +316,7 @@ enableInteraction(maplibregl, map, { details: async ({ name, lng, lat }, signal)
 - **Privacy.** With `details` on, tapping a badge sends its name and coordinates to the Overpass API and to Wikipedia (and the photo loads from Wikimedia). Nothing is sent until a badge is tapped, and nothing at all with `details: false`, the default.
 - **Attribution.** The card ends with a credit line for each source it shows: "Summary: Wikipedia (CC BY-SA)" linking to the article; "Photo: Wikimedia Commons" linking to the image's Commons file page, where its own licence and author are stated (Wikipedia's CC BY-SA covers the text only; a wiki's local image says "Photo: Wikipedia" and links the article); and "Details: © OpenStreetMap contributors" linking to the [OSM copyright page](https://www.openstreetmap.org/copyright). Keep them. A custom `details` function shows only the `credits: [{ label, href }]` it returns.
 - **Safety.** All of it is third-party text, set with `textContent`. Links are kept only when they parse as `http:` or `https:` (a website without a scheme gets `https://`). Photos are kept only from `https:` hosts under `wikimedia.org`. The `tel:` link keeps only `+` and digits. The same checks apply to what a custom function returns.
-- **Failures.** Closing the card, or opening another, aborts its requests, and nothing is written into a closed card. Errors, timeouts and malformed answers show as "nothing found". Results are cached per place; a lookup where anything failed or timed out is not cached and is retried the next time.
+- **Failures.** Closing the card, or opening another, aborts its requests, and nothing is written into a closed card. Errors and timeouts show "Couldn't load details right now."; malformed answers count as nothing found. Results are cached per place; a lookup where anything failed or timed out is not cached and is retried the next time.
 - **Overpass backoff.** The public Overpass API is often overloaded. After a failure (network error, timeout, HTTP 429 or 5xx, or a runtime-error `remark`), cards skip OpenStreetMap for 60 s, doubling with each further failure up to 15 minutes. A success resets it. Wikipedia is still asked meanwhile.
 - **`fetchPlaceDetails(info, options, signal)`** from `blip-map-style/details` is the built-in fetcher on its own: it resolves `{ photo?, summary?, openingHours?, website?, cuisine?, phone? }` or `null`, and never rejects for network trouble. The module also exports its helpers (`namesMatch`, `safeHttpUrl`, `safePhotoUrl`, `telHref`, `trimSummary`).
 
@@ -310,7 +324,7 @@ enableInteraction(maplibregl, map, { details: async ({ name, lng, lat }, signal)
 
 The hosted URLs follow the `main` branch. For a fixed version, or to serve everything yourself:
 
-- **Pin a version** with a CDN copy of a tag: `createStyle({ base: 'https://cdn.jsdelivr.net/gh/nembal/blip@v6.0.2/dist/' })`.
+- **Pin a version** with a CDN copy of a tag: `createStyle({ base: 'https://cdn.jsdelivr.net/gh/nembal/blip@v6.0.3/dist/' })`.
 - **Serve it yourself:** copy `dist/` (at least `fonts/` and `sprites/`) to your server and pass its URL as `base`, e.g. `createStyle({ base: 'https://example.com/maps/blip/' })`. In the browser a path such as `createStyle({ base: '/maps/blip/' })` also works: Blip resolves it against the page, because MapLibre rejects relative sprite URLs. When the style is built on the server (SSR), pass the absolute URL. `dist/` holds the two styles, `fonts/` (glyph PBFs plus the Nunito licence `OFL.txt`), `sprites/` and `icons/` (with `LICENSE.txt`, the Phosphor MIT notice). Copy the licence files along with the glyphs and icons.
 - **Use a static style file:** take `dist/blip-day.json` and change its `glyphs` and `sprite` URLs to your copy.
 - **Other tiles:** pass `tiles` with any TileJSON URL in the OpenMapTiles schema (MapTiler, your own Planetiler build, ...). Blip then drops its OpenFreeMap credit and MapLibre shows the attribution from your provider's TileJSON; if the TileJSON has none, or you need different wording, pass it as `attribution`. Keep the attribution your provider requires.
@@ -332,6 +346,8 @@ The hosted URLs follow the `main` branch. For a fixed version, or to serve every
 
 **6.0.2** reworks the player marker's lifecycle. Each `start()` is now its own session, and every way a session ends (`stop()`, a failure, a denial) goes through one cleanup. A marker that failed for any reason can be started again, `stop()` during the iOS compass prompt resolves `start()` at once, and late answers from an old location watch are ignored. The demo has a favicon. Tags and notes are on the [releases page](https://github.com/nembal/blip/releases).
 
+**6.0.3** is a usability pass on the cards and the demo, from first-time testers. Cards close by themselves when their place leaves the screen or its badge is no longer drawn (`autoClose`, on by default), are 300 px wide with whole-word titles, get a light frame on night styles (`blip:theme` metadata, `blip-card--night`), and always say how a details lookup ended. A touch long-press on a badge drops a pin without the lift's click opening the badge or closing the pin card. A diffed `setStyle` no longer leaves a highlight's selected glow on. New: `keepOverlays` (switch options through MapLibre's style diff and keep your layers). Badge captions are larger (12 px at z16, 14 px at z18, with a stronger halo) and general POI names show from z16. The demo says what Blip is and has a **Use it** panel (style URL, the current view as code, the install line, links), touch-aware hints, a city picker that shows where you are, a loading screen for the first load and for fast travel instead of an empty map, all badges by default, and a clearer message when location is blocked.
+
 ## Contributing
 
 ```sh
@@ -347,7 +363,7 @@ npm run shots         # 40-frame screenshot matrix (needs agent-browser and the 
 - Every colour lives in [`src/palettes.mjs`](src/palettes.mjs) or [`icons/families.mjs`](icons/families.mjs); keep hex values out of the layer code.
 - **Rebuilding the glyphs** is only needed when the font changes, and is not part of `npm run build`. Install the tool with `cargo install build_pbf_glyphs`, put the TTFs in `fonts/`, then run `scripts/build-glyphs.sh`. The Black, Bold and Bold Italic TTFs were instanced from the Nunito variable font with [fonttools](https://github.com/fonttools/fonttools) (`fonttools varLib.instancer`).
 - `scripts/media/clip.html` and `scripts/media/og.html` draw the README clip and the link-preview card (`docs/images/og.jpg`). Serve the repo, open them in a 1280×720 or 1200×630 window, and record or screenshot; `clip.html` starts its 12-second run when you call `window.__go()`.
-- The demo query string opens any view, e.g. `demo/?style=night&c=139.7671,35.6812&z=15&pois=all&3d=1&highlights=1`; `pitch=<degrees>` sets the tilt with `3d=1` (default 55), `ui=0` hides the controls, `gallery=1` opens the icon gallery, `overpass=<url>` uses another Overpass instance for card details.
+- The demo query string opens any view, e.g. `demo/?style=night&c=139.7671,35.6812&z=15&pois=all&3d=1&highlights=1`; `pitch=<degrees>` sets the tilt with `3d=1` (default 55), `pois` defaults to `all` in the demo, `ui=0` hides the controls and the loading screen, `gallery=1` opens the badge legend, `overpass=<url>` uses another Overpass instance for card details.
 
 ### Adding an icon
 
