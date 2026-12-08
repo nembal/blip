@@ -30,11 +30,14 @@ Point any MapLibre map at a Blip style URL:
 
 ```js
 import * as maplibregl from 'maplibre-gl'
+import 'maplibre-gl/dist/maplibre-gl.css'
+
+// <div id="map"> needs a size, e.g. style="position: fixed; inset: 0"
 const style = 'https://nembal.github.io/blip/dist/blip-day.json' // or blip-night.json
 new maplibregl.Map({ container: 'map', style, center: [100.5018, 13.7563], zoom: 13 })
 ```
 
-That is all: the style brings its own tiles (OpenFreeMap), fonts and icon sprite.
+That is all: the style brings its own tiles (OpenFreeMap), fonts and icon sprite. The demo's **Use it** panel gives the same code for the view on screen.
 
 <details>
 <summary>A complete HTML page, no install</summary>
@@ -66,6 +69,7 @@ npm install github:nembal/blip#v6.0.3 maplibre-gl
 
 ```js
 import * as maplibregl from 'maplibre-gl'
+import 'maplibre-gl/dist/maplibre-gl.css'
 import { createStyle } from 'blip-map-style'
 const map = new maplibregl.Map({ container: 'map', style: createStyle({ palette: 'night', pois: 'all' }) })
 ```
@@ -96,7 +100,7 @@ Builds a MapLibre style object (version 8). The two hosted JSON files are `creat
 | `pois` | `'none'` \| `'transit'` \| `'all'` | `'transit'` | Badge icons from the tiles' `poi` layer. `transit` draws stations, ferry piers and airports; `all` adds food, drink, sights, shops, stays, nature and services. |
 | `buildings3d` | boolean | `false` | Extrude buildings by their height. Tilt the map (`pitch`) to see it. |
 
-The style's `metadata` records `blip:palette` (`'day'`, `'night'` or `'custom'`), `blip:base` (the resolved `base`) and `blip:theme`: `'night'` when the palette's `land` colour is dark (relative luminance under 0.2), else `'day'`. The tap cards read `blip:theme` to match the map.
+The style's `metadata` records `blip:palette` (`'day'`, `'night'` or `'custom'`), `blip:base` (the resolved `base`) and `blip:theme`: `'day'` or `'night'`. The built-in palettes give their own name. For a custom palette it is `'night'` when the WCAG relative luminance of its `land` colour is under 0.2 (alpha ignored; `#161a3d` is about 0.011, `#c6cfd3` about 0.61), else `'day'`. `land` is read as hex (`#rgb`, `#rgba`, `#rrggbb`, `#rrggbbaa`), `rgb()`/`rgba()` or `hsl()`/`hsla()`; a CSS colour name is not parsed and counts as `'day'`. The tap cards read `blip:theme` to match the map.
 
 Unknown palette names, missing palette keys, unknown `pois` values, a non-string `base` and a relative `base` with no page to resolve it against all throw, so mistakes fail loudly.
 
@@ -178,7 +182,7 @@ import { keepOverlays } from 'blip-map-style/overlays'
 map.setStyle(createStyle({ palette: 'night', pois: 'all' }), { transformStyle: keepOverlays })
 ```
 
-MapLibre then diffs the two styles and touches only the layers that changed: the loaded tiles, sprite and glyphs stay, so the switch is immediate and makes no requests, and your own sources and layers come along. "Yours" means every source the next style does not define, and every layer drawn from one of them; each goes back before the Blip layer that followed it, so highlights stay under the labels. A layer you added on Blip's own `openmaptiles` source counts as part of the style and is not carried. MapLibre 6 fires `style.load` after a diffed `setStyle` too, so a `style.load` handler that adds missing layers keeps working. The demo switches Day/Night, badges and 3D this way.
+MapLibre then diffs the two styles and touches only the layers that changed: the loaded tiles, sprite and glyphs stay, so the switch is immediate and makes no requests, and your own sources and layers come along. "Yours" means every source the next style does not define, every layer drawn from one of them, and every layer without a source (a `background` tint, say); each goes back before the Blip layer that followed it, so highlights stay under the labels. A layer you added on Blip's own `openmaptiles` source counts as part of the style and is not carried. A kept layer whose id the next style also uses is skipped (the next style wins), so the result always validates. MapLibre 6 fires `style.load` after a diffed `setStyle` too, so a `style.load` handler that adds missing layers keeps working. The demo switches Day/Night, badges and 3D this way.
 
 **Hover and selected glow.** A highlight lights up while its feature-state has `hover` or `selected` set. An area's tint goes from 0.22 to 0.42 opacity, its edge from 3 to 5 px, and a soft glow appears around it (the `-area-glow` layer, invisible otherwise). A street's glow doubles in strength and its core widens a little. [`enableInteraction`](#tap-and-pins) sets both states for you when the highlight layers are in its `layers`: hover under the mouse, selected while the card is open. You can also call `map.setFeatureState` yourself. Either way the source needs feature ids: `promoteId: 'id'` (features carry `properties.id`) or `generateId: true`. Without ids nothing breaks, there is just no glow. The state keys `hover` and `selected` belong to Blip on these sources. MapLibre does not animate feature-state, so the glow switches on at once.
 
@@ -289,8 +293,8 @@ ui.clearPins(); ui.close(); ui.destroy()
 - **Hover and selected state.** For a feature of a GeoJSON source that has an id (`promoteId` or `generateId`), the module sets feature-state `hover: true` while the mouse is over it (named or not) and `selected: true` while its card is open, and clears them on mouse leave, on close, when another card opens and on `destroy()`. `highlightLayers` draws both as a glow. Features without an id and vector-tile POIs are left alone, and a source removed by `setStyle` or `removeSource` is skipped without an error event; when the source comes back, the feature lights up again. It uses the state keys `hover` and `selected` only.
 - **Names** come from `name:en`, then `name:latin`, then `title`; a feature with none of them opens no card. The category is the POI subclass or class (`subway` → "Subway", `place_of_worship` → "Place of worship").
 - **Security.** Names come from OpenStreetMap, so they are untrusted. Every card is built with DOM calls and `textContent`, never HTML strings (MapLibre's `Popup.setHTML` does not sanitize).
-- **Long-press needs maplibre-gl 6.11 or newer**, which fires `contextmenu` for a touch long-press; on older versions only right-click drops pins. Browsers send a click when the finger lifts after a long-press; Blip stops that one click at the map container, so it neither opens the badge under the new pin nor closes the pin's card.
-- **Cards** are at most 300 px wide. A title breaks between words; a name with a very long word (over 15 letters, such as a romanised temple name) is set a size smaller so the word stays whole.
+- **Long-press needs maplibre-gl 6.11 or newer**, which fires `contextmenu` for a touch long-press; on older versions only right-click drops pins. Browsers may send a click when the finger lifts after a long-press. Blip stops that one click (armed by the long-press, released by the lift, and only for a click on the map canvas right after it), so it neither opens the badge under the new pin nor closes the pin's card. However long the finger is held, a lift that sends no click, a new touch, and clicks on the card, the zoom buttons or with a mouse are left alone. It listens for `touch*`, `pointer*` and `click` in the capture phase on the map container, and `destroy()` removes them.
+- **Cards** are at most 300 px wide. Title words move to the next line whole, with no automatic hyphens. When a single word is wider than the title column (measured once the card is laid out: a romanised temple name, a German compound), the title is set a size smaller (`blip-card__title--long`); only a word still wider than that breaks.
 - **Night.** On a style whose `metadata['blip:theme']` is `'night'` (see [`createStyle`](#createstyleoptions)), cards and hover tags get the class `blip-card--night`, which gives them a light lavender frame so the dark card stands off the dark map. It follows `setStyle` while a card is open.
 - Escape closes the card (unless the key was already handled, or typed in a text field outside the map) and focus goes back to the map, and only one card is open at a time. The handlers belong to the map, not the style, so they keep working after `setStyle`. `destroy()` removes every handler, the card and the pins, and restores the cursor.
 - Restyle with CSS custom properties on `:root` or any ancestor: `--blip-card-bg`, `--blip-card-title`, `--blip-card-text`, `--blip-card-ink`, `--blip-card-accent`, `--blip-card-button`, `--blip-card-pin`, `--blip-card-font`, and `--blip-card-night-edge` (the frame on a night style). The hover tag is `.blip-tag`, the pin `.blip-pin`. Buttons are at least 44 px tall, and the open animation is off under `prefers-reduced-motion`.
@@ -356,7 +360,7 @@ npm test              # node --test --test-concurrency=1 "test/*.test.mjs"
 npm run build         # dist/blip-*.json, dist/icons/*, dist/sprites/*
 npm run validate      # checks both styles against the MapLibre style spec
 npm run demo          # serves the repo on http://localhost:4173 -> open /demo/
-npm run shots         # 40-frame screenshot matrix (needs agent-browser and the demo server) -> shots/index.html
+npm run shots         # 40-frame screenshot matrix of the hosted styles (transit badges; needs agent-browser and the demo server) -> shots/index.html
 ```
 
 - `dist/` is committed so the package works from Git and from GitHub Pages without a build. After changing `src/`, `icons/` or the palettes, run `npm run build` and commit `dist/`. A test fails if the committed `dist/` differs from a fresh build (`sharp` is pinned so the sprite PNGs rebuild byte-identically).

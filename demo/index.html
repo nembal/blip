@@ -113,6 +113,7 @@
              background: var(--panel-2); color: #fff; font-weight: 800; text-decoration: none; }
   .links a:hover { background: var(--panel-3); }
   .links a.primary { background: var(--cream); color: var(--panel); }
+  .sr { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .links small { color: var(--soft); align-self: center; font-size: 12px; }
 
   /* The hint: how to use the map, in the words of the device in hand. It
@@ -226,18 +227,19 @@
     <header><h2 id="use-title">Put Blip on your map</h2><button class="x" id="use-close" aria-label="Close" title="Close">×</button></header>
     <p class="lede">A style for MapLibre GL JS. Free OpenFreeMap tiles, no API key, MIT licence.</p>
     <div class="field">
-      <div class="field-head"><label for="style-url">Style URL · <span id="url-theme">day</span></label><button class="copy" data-copy="style-url">Copy</button></div>
+      <div class="field-head"><label for="style-url">Style URL · <span id="url-theme">day</span></label><button class="copy" data-copy="style-url" data-what="style URL" aria-label="Copy the style URL">Copy</button></div>
       <pre><code id="style-url"></code></pre>
       <p class="note" id="url-note" hidden>The hosted style shows transit badges only, with flat buildings. For what you see here, use <code>createStyle</code> as below.</p>
     </div>
     <div class="field">
-      <div class="field-head"><span>This view, in code</span><button class="copy" data-copy="snippet">Copy</button></div>
+      <div class="field-head"><span>This view, in code</span><button class="copy" data-copy="snippet" data-what="code" aria-label="Copy the code for this view">Copy</button></div>
       <pre><code id="snippet"></code></pre>
     </div>
     <div class="field">
-      <div class="field-head"><span>Install</span><button class="copy" data-copy="install">Copy</button></div>
+      <div class="field-head"><span>Install</span><button class="copy" data-copy="install" data-what="install command" aria-label="Copy the install command">Copy</button></div>
       <pre><code id="install"></code></pre>
     </div>
+    <p class="sr" id="copy-status" role="status" aria-live="polite"></p>
     <nav class="links" aria-label="Blip on GitHub">
       <a class="primary" href="https://github.com/nembal/blip" target="_blank" rel="noopener">GitHub</a>
       <a href="https://github.com/nembal/blip#readme" target="_blank" rel="noopener">Docs</a>
@@ -414,10 +416,13 @@
       state.pois !== 'transit' ? `pois: '${state.pois}'` : '',
       state.threeD ? 'buildings3d: true' : '',
     ].filter(Boolean).join(', ')
+    // The same shape as the README's "Use it": it runs as pasted into a bundled app.
     return [
       "import * as maplibregl from 'maplibre-gl'",
+      "import 'maplibre-gl/dist/maplibre-gl.css'",
       ...(hosted ? [] : ["import { createStyle } from 'blip-map-style'"]),
       '',
+      '// <div id="map"> needs a size, e.g. style="position: fixed; inset: 0"',
       'new maplibregl.Map({',
       "  container: 'map',",
       hosted ? `  style: '${STYLE_URL(state.palette)}',` : `  style: createStyle({ ${opts} }),`,
@@ -443,25 +448,45 @@
   }
   useOpen.addEventListener('click', () => setUse(useSheet.hidden))
   document.getElementById('use-close').addEventListener('click', () => setUse(false))
-  useSheet.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.preventDefault(); setUse(false) } })
+  // Escape closes the panel wherever the focus is. An open place card goes
+  // first, unless the focus is in the panel. Window capture runs before the
+  // card's own document listener, so preventDefault keeps that one Escape here.
+  addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape' || e.defaultPrevented || useSheet.hidden || dialog.open) return
+    const inSheet = useSheet.contains(document.activeElement)
+    if (!inSheet && document.querySelector('.blip-card')) return
+    e.preventDefault()
+    setUse(false)
+  }, true)
   map.on('moveend', renderUse)
-  // Copy buttons: the clipboard API, or a selection and execCommand where it is missing.
-  async function copyText(text) {
+  // Copy buttons: the clipboard API, else execCommand. If both fail the text
+  // is left selected so a keyboard copy works, and the button says so. The
+  // result is announced in a live region; each button has one timer.
+  const copyStatus = document.getElementById('copy-status')
+  const selectText = (node) => {
+    const range = document.createRange()
+    range.selectNodeContents(node)
+    const sel = getSelection(); sel.removeAllRanges(); sel.addRange(range)
+  }
+  async function copyFrom(node) {
+    const text = node.textContent
     try { await navigator.clipboard.writeText(text); return true } catch { /* fall back below */ }
-    const area = Object.assign(document.createElement('textarea'), { value: text })
-    area.style.cssText = 'position:fixed;opacity:0'
-    document.body.append(area); area.select()
+    selectText(node)
     let ok = false
     try { ok = document.execCommand('copy') } catch { ok = false }
-    area.remove()
+    if (ok) getSelection().removeAllRanges() // else the text stays selected for a manual copy
     return ok
   }
+  const COPY_KEY = /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘C' : 'Ctrl+C'
   for (const button of document.querySelectorAll('[data-copy]')) {
+    let timer = null
     button.addEventListener('click', async () => {
-      const ok = await copyText(document.getElementById(button.dataset.copy).textContent)
-      button.textContent = ok ? 'Copied' : 'Select and copy'
-      if (ok) button.dataset.done = ''
-      setTimeout(() => { button.textContent = 'Copy'; delete button.dataset.done }, 1600)
+      const ok = await copyFrom(document.getElementById(button.dataset.copy))
+      clearTimeout(timer)
+      button.textContent = ok ? 'Copied' : `Press ${COPY_KEY}`
+      if (ok) button.dataset.done = ''; else delete button.dataset.done
+      copyStatus.textContent = ok ? `Copied the ${button.dataset.what}.` : `Couldn't copy. The ${button.dataset.what} is selected: press ${COPY_KEY}.`
+      timer = setTimeout(() => { button.textContent = 'Copy'; delete button.dataset.done }, ok ? 1600 : 5000)
     })
   }
   sync()
