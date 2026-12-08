@@ -47,8 +47,9 @@ export declare function highlightLayers(sourceId: string, options?: HighlightLay
 /**
  * A MapLibre `transformStyle` function: `map.setStyle(createStyle({ ... }), { transformStyle: keepOverlays })`
  * switches palette, POIs or 3D through the style diff (no reload, the tiles stay) and carries your own
- * sources, and every layer drawn from them, into the next style, each before the Blip layer that followed it.
- * A source counts as yours when the next style does not define it. Returns `next` unchanged when there is nothing to keep.
+ * sources, every layer drawn from them and every source-less layer (a background tint) into the next style, each before
+ * the Blip layer that followed it. A source counts as yours when the next style does not define it; a kept layer whose id
+ * the next style also uses is skipped (the next style wins). Returns `next` unchanged when there is nothing to keep.
  */
 export declare function keepOverlays<T extends { sources: Record<string, unknown>; layers: ReadonlyArray<{ id: string; source?: unknown }> }>(
   previous: { sources?: Record<string, unknown>; layers?: ReadonlyArray<{ id: string; source?: unknown }> } | undefined,

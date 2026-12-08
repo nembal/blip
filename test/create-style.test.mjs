@@ -86,5 +86,12 @@ test("metadata['blip:theme'] says day or night, so helpers can match the map; a 
   assert.equal(createStyle({ palette: { ...palettes.night, water: '#5b3f9c' } }).metadata['blip:theme'], 'night')
   assert.equal(createStyle({ palette: { ...palettes.day, land: '#f5f0e6' } }).metadata['blip:theme'], 'day')
   assert.equal(createStyle({ palette: { ...palettes.day, land: '#202020' } }).metadata['blip:theme'], 'night')
-  assert.equal(createStyle({ palette: { ...palettes.day, land: 'rgb(10, 10, 30)' } }).metadata['blip:theme'], 'day', 'a colour it cannot read counts as day')
+})
+test('blip:theme reads hex (3, 4, 6, 8 digits), rgb()/rgba() and hsl()/hsla(); only a colour it cannot read (a CSS name) counts as day', () => {
+  const theme = (land) => createStyle({ palette: { ...palettes.day, land } }).metadata['blip:theme']
+  for (const dark of ['#123', '#123f', '#161a3dff', 'rgb(10, 10, 30)', 'rgba(10,10,30,0.9)', 'rgb(10 10 30 / 90%)', 'rgb(4%, 4%, 12%)', 'hsl(233, 47%, 16%)', 'hsla(233deg 47% 16% / 1)'])
+    assert.equal(theme(dark), 'night', dark)
+  for (const light of ['#c6cfd3', '#eee', 'rgb(198, 207, 211)', 'hsl(200, 12%, 80%)', 'HSL(0, 0%, 100%)'])
+    assert.equal(theme(light), 'day', light)
+  assert.equal(theme('navy'), 'day', 'CSS colour names are not parsed')
 })
