@@ -21,6 +21,21 @@ function resolvePalette(palette) {
   return ['custom', palette]
 }
 
+// 'night' when the palette's land is dark (relative luminance under 0.2), so
+// helpers such as the tap cards can match the map. Built-in palettes say it by
+// name; a colour that is not #rgb or #rrggbb counts as day.
+function themeOf(name, p) {
+  if (name === 'day' || name === 'night') return name
+  const m = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(typeof p.land === 'string' ? p.land.trim() : '')
+  if (!m) return 'day'
+  const hex = m[1].length === 3 ? [...m[1]].map((c) => c + c).join('') : m[1]
+  const [r, g, b] = [0, 2, 4].map((i) => {
+    const c = parseInt(hex.slice(i, i + 2), 16) / 255
+    return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4
+  })
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b < 0.2 ? 'night' : 'day'
+}
+
 const DEFAULT_TILES = 'https://tiles.openfreemap.org/planet'
 
 // MapLibre rejects a relative sprite URL, so a relative base (e.g. '/maps/blip/')
@@ -58,7 +73,7 @@ export function createStyle({
   return {
     version: 8,
     name: `Blip ${name[0].toUpperCase()}${name.slice(1)}`,
-    metadata: { 'blip:palette': name, 'blip:base': root },
+    metadata: { 'blip:palette': name, 'blip:theme': themeOf(name, p), 'blip:base': root },
     sources: { openmaptiles: source },
     glyphs: `${root}fonts/{fontstack}/{range}.pbf`,
     sprite: `${root}sprites/blip`,

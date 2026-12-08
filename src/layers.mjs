@@ -113,13 +113,14 @@ const poiLayer = (p, { id, filter, minzoom, nameZoom }) => ({
     'icon-padding': 10,
     'text-field': ['step', ['zoom'], '', nameZoom, NAME],
     'text-font': ROAD_FONT,
-    'text-size': 11,
+    // Captions grow with the badges: readable at z16, roomy at z18.
+    'text-size': ['interpolate', ['linear'], ['zoom'], 13, 11.5, 16, 12, 18, 14],
     'text-anchor': 'top',
     'text-offset': [0, 1.3],
     'text-max-width': 7,
     'text-optional': true,
   },
-  paint: { 'text-color': p.label, 'text-halo-color': p.labelHalo, 'text-halo-width': 1.4 },
+  paint: { 'text-color': p.label, 'text-halo-color': p.labelHalo, 'text-halo-width': 1.6 },
 })
 
 export function layers(p, { pois = 'transit', buildings3d = false } = {}) {
@@ -354,7 +355,7 @@ export function layers(p, { pois = 'transit', buildings3d = false } = {}) {
         id: 'poi-general',
         filter: ['all', hasName, ['!', isTransit], hasIcon],
         minzoom: 15.5,
-        nameZoom: 17,
+        nameZoom: 16,
       }),
     ] : []),
     ...(pois === 'none' ? [] : [

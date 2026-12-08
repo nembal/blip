@@ -171,3 +171,47 @@ test('area labels have a dark ink halo, so a gold title reads on a gold area, da
     assert.ok(l.paint['text-halo-width'] >= 2)
   }
 })
+
+// --- keepOverlays: switch Blip options with a diffed setStyle and keep your own layers ---
+test('keepOverlays carries your sources and layers into the next Blip style, in place', async () => {
+  const { keepOverlays } = await import('../src/overlays.mjs')
+  const { createStyle } = await import('../src/index.mjs')
+  const prev = createStyle({ pois: 'all' })
+  const hl = { type: 'geojson', data: { type: 'FeatureCollection', features: [] }, promoteId: 'id' }
+  prev.sources = { ...prev.sources, hl, 'hl-pass2': { type: 'geojson', data: { type: 'FeatureCollection', features: [] } } }
+  const mine = highlightLayers('hl', { style: 'sketch', traceSource: 'hl-pass2' })
+  const at = prev.layers.findIndex((l) => l.id === firstLabelLayerId(prev))
+  prev.layers.splice(at, 0, ...mine)
+  const next = createStyle({ palette: 'night', pois: 'transit' })
+  const out = keepOverlays(prev, next)
+  assert.deepEqual(Object.keys(out.sources), ['openmaptiles', 'hl', 'hl-pass2'])
+  assert.equal(out.sources.hl, hl)
+  const ids = out.layers.map((l) => l.id)
+  assert.ok(!ids.includes('poi-general'), "Blip's own layers follow the next style, not the previous one")
+  const first = ids.indexOf(mine[0].id)
+  assert.deepEqual(ids.slice(first, first + mine.length), mine.map((l) => l.id), 'kept together, in order')
+  assert.equal(ids[first + mine.length], firstLabelLayerId(next), 'still under the labels')
+  assert.equal(out.metadata['blip:palette'], 'night')
+  assert.equal(next.layers.length, createStyle({ palette: 'night', pois: 'transit' }).layers.length, 'next is not changed')
+})
+test('keepOverlays without a previous style, or with nothing of yours, returns the next style as it is', async () => {
+  const { keepOverlays } = await import('../src/overlays.mjs')
+  const { createStyle } = await import('../src/index.mjs')
+  const next = createStyle()
+  assert.equal(keepOverlays(undefined, next), next)
+  assert.deepEqual(keepOverlays(createStyle({ palette: 'night' }), next), next)
+})
+test('keepOverlays: a kept layer whose Blip neighbour is gone goes before the next Blip layer that remains; one on a Blip source is dropped', async () => {
+  const { keepOverlays } = await import('../src/overlays.mjs')
+  const { createStyle } = await import('../src/index.mjs')
+  const prev = createStyle({ pois: 'all' })
+  prev.sources.mine = { type: 'geojson', data: { type: 'FeatureCollection', features: [] } }
+  const at = prev.layers.findIndex((l) => l.id === 'poi-general')
+  prev.layers.splice(at + 1, 0, { id: 'dots', type: 'circle', source: 'mine' })
+  prev.layers.push({ id: 'my-osm-names', type: 'symbol', source: 'openmaptiles', 'source-layer': 'poi' })
+  const out = keepOverlays(prev, createStyle({ pois: 'none' }))
+  const ids = out.layers.map((l) => l.id)
+  assert.ok(ids.includes('dots'))
+  assert.ok(!ids.includes('my-osm-names'), 'a layer on the Blip tile source belongs to the style: it is not carried')
+  assert.equal(ids[ids.indexOf('dots') + 1], 'place-neighbourhood')
+})

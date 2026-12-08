@@ -79,3 +79,12 @@ test('the style records its resolved base in metadata', () => {
   assert.equal(createStyle({ base: 'https://x.test/blip' }).metadata['blip:base'], 'https://x.test/blip/')
   assert.equal(createStyle({ palette: 'night' }).metadata['blip:palette'], 'night')
 })
+
+test("metadata['blip:theme'] says day or night, so helpers can match the map; a custom palette is judged by its land", () => {
+  assert.equal(createStyle().metadata['blip:theme'], 'day')
+  assert.equal(createStyle({ palette: 'night' }).metadata['blip:theme'], 'night')
+  assert.equal(createStyle({ palette: { ...palettes.night, water: '#5b3f9c' } }).metadata['blip:theme'], 'night')
+  assert.equal(createStyle({ palette: { ...palettes.day, land: '#f5f0e6' } }).metadata['blip:theme'], 'day')
+  assert.equal(createStyle({ palette: { ...palettes.day, land: '#202020' } }).metadata['blip:theme'], 'night')
+  assert.equal(createStyle({ palette: { ...palettes.day, land: 'rgb(10, 10, 30)' } }).metadata['blip:theme'], 'day', 'a colour it cannot read counts as day')
+})

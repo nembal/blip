@@ -72,6 +72,8 @@ export interface CreateStyleOptions {
 export type BlipStyle = StyleSpecification & {
   metadata: {
     'blip:palette': PaletteName | 'custom'
+    /** 'night' when the palette's land colour is dark (a custom palette is judged by its `land`), else 'day'. The tap cards read it. */
+    'blip:theme': 'day' | 'night'
     /** The resolved absolute `base` (fonts/, sprites/ and icons/ live under it). */
     'blip:base': string
   }

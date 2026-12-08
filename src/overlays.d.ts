@@ -44,5 +44,16 @@ export interface HighlightLayersOptions {
  */
 export declare function highlightLayers(sourceId: string, options?: HighlightLayersOptions): LayerSpecification[]
 
+/**
+ * A MapLibre `transformStyle` function: `map.setStyle(createStyle({ ... }), { transformStyle: keepOverlays })`
+ * switches palette, POIs or 3D through the style diff (no reload, the tiles stay) and carries your own
+ * sources, and every layer drawn from them, into the next style, each before the Blip layer that followed it.
+ * A source counts as yours when the next style does not define it. Returns `next` unchanged when there is nothing to keep.
+ */
+export declare function keepOverlays<T extends { sources: Record<string, unknown>; layers: ReadonlyArray<{ id: string; source?: unknown }> }>(
+  previous: { sources?: Record<string, unknown>; layers?: ReadonlyArray<{ id: string; source?: unknown }> } | undefined,
+  next: T,
+): T
+
 /** Id of the first symbol layer (insert overlays before it), or undefined. */
 export declare function firstLabelLayerId(style: { layers: ReadonlyArray<{ id: string; type: string }> }): string | undefined
