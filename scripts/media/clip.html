@@ -70,9 +70,35 @@
 
   const ease = (x) => x < 0.5 ? 2 * x * x : 1 - (-2 * x + 2) ** 2 / 2
   const lerp = (a, b, t) => a + (b - a) * t
+  // Frame-exact rendering: __frame(ms) puts everything where it belongs at that moment and resolves once
+  // both maps have drawn it, so a capture script can take one screenshot per frame with no dropped frames.
+  const DUR = 12000, FADE_AT = 5200, FADE = 1000
+  const drawn = (m) => new Promise((resolve) => {
+    let done = false
+    const ok = () => { if (!done) { done = true; resolve() } }
+    m.once('idle', ok); setTimeout(ok, 4000); m.triggerRepaint()
+  })
+  const nextPaint = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))
+  window.__dur = DUR
+  window.__frame = async (ms) => {
+    const f = Math.min(1, ms / DUR), e = ease(f)
+    const cam = {
+      center: [lerp(start.center[0], end.center[0], e), lerp(start.center[1], end.center[1], e)],
+      zoom: lerp(start.zoom, end.zoom, e), bearing: lerp(start.bearing, end.bearing, e), pitch: lerp(start.pitch, end.pitch, e),
+    }
+    for (const m of maps) m.jumpTo(cam)
+    feed(f)
+    document.getElementById('night').style.opacity = String(Math.min(1, Math.max(0, (ms - FADE_AT) / FADE)))
+    await Promise.all(maps.map(drawn))
+    // The marker eases toward its fix in real time; give it time to arrive, then pin CSS animations to the clock.
+    await new Promise((r) => setTimeout(r, 120))
+    for (const a of document.getAnimations()) { a.pause(); a.currentTime = ms }
+    await nextPaint()
+    return ms
+  }
   window.__ready = true
   window.__go = () => {
-    const DUR = 12000, FADE_AT = 5200, FADE = 1000, t0 = performance.now()
+    const t0 = performance.now()
     let last = 0
     const frame = (now) => {
       const ms = Math.min(DUR, now - t0), f = ms / DUR, e = ease(f)
